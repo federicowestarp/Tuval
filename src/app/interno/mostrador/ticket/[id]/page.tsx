@@ -56,7 +56,7 @@ async function Contenido({ params }: { params: PageProps<"/interno/mostrador/tic
       <hr className="my-2 border-dashed border-black" />
       <p className="text-center">{p.comprobante === "factura" ? "Su factura se enviará por correo." : "Este ticket no es comprobante fiscal."}</p>
       <p className="text-center">Gracias por su compra · tuval.mx</p>
-      <Imprimir />
+      <Imprimir volver="/interno/mostrador" />
     </main>
   );
 }

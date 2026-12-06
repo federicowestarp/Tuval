@@ -37,18 +37,18 @@ async function Contenido() {
         <h2 className="mb-2 font-semibold">Usuarios</h2>
         <ul className="divide-y divide-linea">
           {usuarios.map((u) => (
-            <li key={u.id} className="flex items-center justify-between gap-3 py-3">
-              <div className={u.activo ? "" : "opacity-50"}>
+            <li key={u.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className={`min-w-0 ${u.activo ? "" : "opacity-50"}`}>
                 <p className="font-semibold">{u.nombre} <span className="text-[13px] font-normal text-secundario">· {u.rol === "admin" ? "Administrador" : u.rol === "chofer" ? "Chofer" : u.rol === "mostrador" ? "Cajero (mostrador)" : u.rol === "supervisor" ? "Supervisor de caja" : "Operador"}{!u.activo && " · dado de baja"}</span></p>
-                <p className="text-[13px] text-secundario">
+                <p className="break-words text-[13px] text-secundario">
                   {u.correo} · {u.ultimo_acceso ? `último acceso ${new Date(u.ultimo_acceso).toLocaleDateString("es-MX", { timeZone: "America/Mexico_City" })}` : "sin acceso aún"}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-3">
+              <div className="flex shrink-0 flex-wrap items-center gap-3 sm:justify-end">
               {u.activo && u.rol !== "chofer" && (
-                <form action={asignarPin} className="flex items-center gap-1">
+                <form action={asignarPin} className="flex items-center gap-2">
                   <input type="hidden" name="id" value={u.id} />
-                  <input name="pin" inputMode="numeric" pattern="[0-9]{4,6}" maxLength={6} placeholder={u.con_pin ? "Nuevo PIN" : "PIN 4–6 dígitos"} className="h-9 w-32 rounded-lg border border-linea px-2" />
+                  <input name="pin" inputMode="numeric" pattern="[0-9]{4,6}" maxLength={6} placeholder={u.con_pin ? "Nuevo PIN" : "PIN 4–6 dígitos"} className="h-9 w-36 rounded-lg border border-linea px-2" />
                   <button className="text-[13px] text-azul">{u.con_pin ? "Cambiar PIN" : "Asignar PIN"}</button>
                 </form>
               )}
