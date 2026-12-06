@@ -72,7 +72,7 @@ async function Contenido({ params }: { params: PageProps<"/interno/inventario-fi
           <p className="text-[15px] text-secundario">{inv.almacen} · {abierto ? "contando" : `cerrado ${inv.cerrado}`} · {listas.length}/{tarjetas.length} tarjetas terminadas</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href={`/interno/inventario-fisico/${id}/tarjetas`} target="_blank" className={clasesBoton("secundario", "normal")}>Imprimir tarjetas</Link>
+          <Link href={`/interno/inventario-fisico/${id}/tarjetas`} className={clasesBoton("secundario", "normal")}>Imprimir tarjetas</Link>
           {abierto && tarjetas.length > 0 && <Link href={`/interno/inventario-fisico/t/${(sinContar[0] ?? falta2[0] ?? falta3[0] ?? tarjetas[0]).id}`} className={clasesBoton("principal", "normal")}>Contar</Link>}
         </div>
       </div>

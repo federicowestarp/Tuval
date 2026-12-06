@@ -58,7 +58,7 @@ async function Contenido({ params }: { params: PageProps<"/interno/mostrador/cor
       <p className="mt-2">Declaro que al cierre había {mx(cierre.total)}.</p>
       <p className="mt-6">Firma cajero: ____________________</p>
       <p className="mt-5">Recibe retiro: _____________________</p>
-      <Imprimir />
+      <Imprimir volver="/interno/mostrador" />
     </main>
   );
 }

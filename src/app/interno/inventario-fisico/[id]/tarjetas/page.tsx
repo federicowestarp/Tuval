@@ -33,7 +33,7 @@ async function Contenido({ params }: { params: PageProps<"/interno/inventario-fi
       <div className="mb-3 print:hidden">
         <p className="font-semibold">{inv.nombre} · {inv.almacen} · {tarjetas.length} tarjetas</p>
         <p className="text-[13px]">Imprime en hoja carta, dos tarjetas por renglón. Pega cada tarjeta en el producto o su ubicación.</p>
-        <Imprimir />
+        <Imprimir volver={`/interno/inventario-fisico/${id}`} />
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 print:grid-cols-2 print:gap-2" style={{ printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
         {tarjetas.map((t, i) => (
