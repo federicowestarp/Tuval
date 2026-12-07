@@ -212,13 +212,17 @@ export async function cargarCombustible(prev: EstadoCarga, fd: FormData): Promis
   return { ok: (prev.ok ?? 0) + 1 };
 }
 
-export type RenglonLeido = { cantidad: number; descripcion: string; valorUnitario: number };
-export type EstadoFactura = { error?: string; mensaje?: string; leida?: { folio: string | null; total: number; renglones: RenglonLeido[] } };
+/** Renglón para que el chofer revise antes de cuadrar: una partida de la orden o un renglón de la factura que no está en ella. */
+export type RenglonRevisar = { productoId: string | null; producto: string; pedido: number | null; leido: number; precio: number | null };
+export type EstadoFactura = { error?: string; mensaje?: string; revisar?: { folio: string | null; total: number; renglones: RenglonRevisar[] } };
 
 /**
  * En la bodega del proveedor: el chofer sube la factura y el sistema la concilia contra la orden de compra.
- * XML del CFDI: se lee directo. Foto o PDF de la factura impresa: la lee la IA (`leerFacturaFoto`) y pasa por la
- * misma conciliación; el chofer ve lo que se leyó para compararlo con el papel. Sin IA, queda para revisión manual.
+ * XML del CFDI: se lee y se concilia directo. Foto o PDF de la factura impresa, en dos pasos:
+ *   1. "leer": la IA la lee (`leerFacturaFoto`) y se le muestra al chofer el pedido con la cantidad leída de cada
+ *      partida, editable, por si la foto se leyó mal;
+ *   2. "confirmar": con las cantidades que el chofer revisó se concilia contra la orden de compra.
+ * Sin IA, la foto queda guardada para revisión manual.
  */
 export async function subirFactura(_prev: EstadoFactura, fd: FormData): Promise<EstadoFactura> {
   const yo = await requerirInterno();
@@ -230,41 +234,69 @@ export async function subirFactura(_prev: EstadoFactura, fd: FormData): Promise<
     ? await sql<{ id: string; folio: string }[]>`select id, folio from ordenes_compra where id = ${ocId} and pedido_id = ${pedidoId} and estado <> 'cancelada'`
     : await sql<{ id: string; folio: string }[]>`select id, folio from ordenes_compra where pedido_id = ${pedidoId} and estado <> 'cancelada' order by creado_en desc limit 1`;
   if (!oc) return { error: "Este pedido no tiene orden de compra." };
+
+  const conciliar = async (factura: FacturaConceptos, origen: string) => {
+    const dif = await sql.begin(async (tx) => {
+      const d = await conciliarFactura(tx, oc.id, factura);
+      await tx`insert into pedido_eventos (pedido_id, estado, nota, usuario_id)
+               select id, estado, ${d.length ? `Factura${origen} con ${d.length} diferencia(s) contra ${oc.folio}` : `Factura${origen} conciliada contra ${oc.folio}`}, ${yo.id} from pedidos where id = ${pedidoId}`;
+      return d;
+    });
+    refrescar(`/interno/pedidos/${pedidoId}`);
+    const precio = (x: (typeof dif)[number]) =>
+      x.costoOc != null && x.costoFactura != null && Math.abs(x.costoFactura - x.costoOc) / x.costoOc > 0.01 ? `, precio $${x.costoFactura} vs $${x.costoOc}` : "";
+    return dif.length
+      ? { error: `La factura no cuadra con la orden: ${dif.map((x) => `${x.producto} (pedido ${x.esperado}, factura ${x.facturado}${precio(x)})`).join("; ")}. Revísalo en bodega antes de salir.` }
+      : { mensaje: "Factura conciliada ✓ Todo cuadra con la orden de compra." };
+  };
+
+  // Paso 2 de la foto: el chofer ya revisó las cantidades.
+  if (fd.get("paso") === "confirmar") {
+    let revision: NonNullable<EstadoFactura["revisar"]>;
+    try { revision = JSON.parse(String(fd.get("revision"))); } catch { return { error: "Vuelve a tomar la foto de la factura." }; }
+    if (!Array.isArray(revision?.renglones)) return { error: "Vuelve a tomar la foto de la factura." };
+    let corregidas = 0;
+    const conceptos: FacturaConceptos["conceptos"] = [];
+    const revisadas: RenglonRevisar[] = [];
+    revision.renglones.forEach((r, i) => {
+      const cantidad = Number(String(fd.get(`cant_${i}`) ?? "").replace(",", "."));
+      const c = Number.isFinite(cantidad) && cantidad >= 0 ? cantidad : r.leido;
+      if (c !== r.leido) corregidas++;
+      revisadas.push({ ...r, leido: c });
+      if (c === 0) return; // no viene en la factura
+      const precio = r.precio ?? 0;
+      conceptos.push({ productoId: r.productoId, codigo: null, descripcion: String(r.producto), cantidad: c, valorUnitario: precio, importe: precio * c });
+    });
+    const origen = ` (leída de foto${corregidas ? `, ${corregidas} cantidad${corregidas === 1 ? "" : "es"} corregida${corregidas === 1 ? "" : "s"} por el chofer` : ""})`;
+    const res = await conciliar({ folio: revision.folio ?? null, total: Number(revision.total) || 0, conceptos }, origen);
+    // Si no cuadra, el chofer sigue viendo la tabla (con lo que escribió) para revisar otra vez o tomar otra foto.
+    return res.error ? { ...res, revisar: { ...revision, renglones: revisadas } } : res;
+  }
+
   const f = fd.get("factura");
   if (!f || typeof f === "string" || f.size === 0) return { error: "Toma la foto de la factura o elige el archivo." };
   let archivo: string | null;
   try { archivo = await guardarArchivo(f, ["text/xml", "application/xml", "application/pdf", ...TIPOS_IMAGEN]); } catch (e) { return { error: (e as Error).message }; }
   await sql`update ordenes_compra set factura_archivo_id = ${archivo} where id = ${oc.id}`;
-  let factura: FacturaConceptos;
-  let leida: EstadoFactura["leida"];
-  if (/xml/.test(f.type) || f.name.toLowerCase().endsWith(".xml")) {
-    factura = leerCfdi(await f.text());
-  } else {
-    const partidas = await sql<PartidaOc[]>`
-      select pr.id "productoId", pr.nombre producto, ocp.cantidad::float cantidad,
-             (select sku_proveedor from productos_proveedor x where x.producto_id = pr.id and x.proveedor_id = oc.proveedor_id) codigo
-      from orden_compra_partidas ocp join productos pr on pr.id = ocp.producto_id join ordenes_compra oc on oc.id = ocp.orden_id
-      where ocp.orden_id = ${oc.id}`;
-    const r = await leerFacturaFoto(Buffer.from(await f.arrayBuffer()), f.type, partidas);
-    if (!r) {
-      refrescar(`/interno/pedidos/${pedidoId}`);
-      return { mensaje: "Factura guardada. La revisa el operador contra la orden de compra." };
-    }
-    if (!r.factura) return { error: `${r.problema ?? "No se pudo leer la factura."} Toma otra foto: la hoja completa, derecha y con buena luz.` };
-    factura = r.factura;
-    leida = { folio: r.factura.folio, total: r.factura.total, renglones: r.factura.conceptos.map((c) => ({ cantidad: c.cantidad, descripcion: c.descripcion, valorUnitario: c.valorUnitario })) };
+  if (/xml/.test(f.type) || f.name.toLowerCase().endsWith(".xml")) return conciliar(leerCfdi(await f.text()), "");
+
+  // Paso 1 de la foto: leerla y armar el pedido con lo leído para que el chofer lo revise.
+  const partidas = await sql<(PartidaOc & { costo: number | null })[]>`
+    select pr.id "productoId", pr.nombre producto, ocp.cantidad::float cantidad, ocp.costo_unitario::float costo,
+           (select sku_proveedor from productos_proveedor x where x.producto_id = pr.id and x.proveedor_id = oc.proveedor_id) codigo
+    from orden_compra_partidas ocp join productos pr on pr.id = ocp.producto_id join ordenes_compra oc on oc.id = ocp.orden_id
+    where ocp.orden_id = ${oc.id} order by pr.nombre`;
+  const r = await leerFacturaFoto(Buffer.from(await f.arrayBuffer()), f.type, partidas);
+  if (!r) {
+    refrescar(`/interno/pedidos/${pedidoId}`);
+    return { mensaje: "Factura guardada. La revisa el operador contra la orden de compra." };
   }
-  const origen = leida ? " (leída de foto)" : "";
-  const dif = await sql.begin(async (tx) => {
-    const d = await conciliarFactura(tx, oc.id, factura);
-    await tx`insert into pedido_eventos (pedido_id, estado, nota, usuario_id)
-             select id, estado, ${d.length ? `Factura${origen} con ${d.length} diferencia(s) contra ${oc.folio}` : `Factura${origen} conciliada contra ${oc.folio}`}, ${yo.id} from pedidos where id = ${pedidoId}`;
-    return d;
+  if (!r.factura) return { error: `${r.problema ?? "No se pudo leer la factura."} Toma otra foto: la hoja completa, derecha y con buena luz.` };
+  const conceptos = r.factura.conceptos;
+  const renglones: RenglonRevisar[] = partidas.map((p) => {
+    const suyos = conceptos.filter((c) => c.productoId === p.productoId);
+    return { productoId: p.productoId, producto: p.producto, pedido: p.cantidad, leido: suyos.reduce((t, c) => t + c.cantidad, 0), precio: suyos[0]?.valorUnitario ?? p.costo };
   });
-  refrescar(`/interno/pedidos/${pedidoId}`);
-  const precio = (x: (typeof dif)[number]) =>
-    x.costoOc != null && x.costoFactura != null && Math.abs(x.costoFactura - x.costoOc) / x.costoOc > 0.01 ? `, precio $${x.costoFactura} vs $${x.costoOc}` : "";
-  return dif.length
-    ? { leida, error: `La factura no cuadra con la orden: ${dif.map((x) => `${x.producto} (pedido ${x.esperado}, factura ${x.facturado}${precio(x)})`).join("; ")}. Revísalo en bodega antes de salir.${leida ? " Si algo se leyó mal, toma otra foto." : ""}` }
-    : { leida, mensaje: "Factura conciliada ✓ Todo cuadra con la orden de compra." };
+  for (const c of conceptos.filter((c) => !c.productoId)) renglones.push({ productoId: null, producto: c.descripcion, pedido: null, leido: c.cantidad, precio: c.valorUnitario });
+  return { revisar: { folio: r.factura.folio, total: r.factura.total, renglones } };
 }
