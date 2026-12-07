@@ -255,19 +255,23 @@ export async function subirFactura(_prev: EstadoFactura, fd: FormData): Promise<
     let revision: NonNullable<EstadoFactura["revisar"]>;
     try { revision = JSON.parse(String(fd.get("revision"))); } catch { return { error: "Vuelve a tomar la foto de la factura." }; }
     if (!Array.isArray(revision?.renglones)) return { error: "Vuelve a tomar la foto de la factura." };
-    let corregidas = 0;
+    const correcciones: { producto: string; leido: number; chofer: number }[] = [];
     const conceptos: FacturaConceptos["conceptos"] = [];
     const revisadas: RenglonRevisar[] = [];
     revision.renglones.forEach((r, i) => {
       const cantidad = Number(String(fd.get(`cant_${i}`) ?? "").replace(",", "."));
       const c = Number.isFinite(cantidad) && cantidad >= 0 ? cantidad : r.leido;
-      if (c !== r.leido) corregidas++;
+      if (c !== r.leido) correcciones.push({ producto: String(r.producto), leido: r.leido, chofer: c });
       revisadas.push({ ...r, leido: c });
       if (c === 0) return; // no viene en la factura
       const precio = r.precio ?? 0;
       conceptos.push({ productoId: r.productoId, codigo: null, descripcion: String(r.producto), cantidad: c, valorUnitario: precio, importe: precio * c });
     });
-    const origen = ` (leída de foto${corregidas ? `, ${corregidas} cantidad${corregidas === 1 ? "" : "es"} corregida${corregidas === 1 ? "" : "s"} por el chofer` : ""})`;
+    const n = correcciones.length;
+    const origen = ` (leída de foto${n ? `, ${n} cantidad${n === 1 ? "" : "es"} corregida${n === 1 ? "" : "s"} por el chofer` : ""})`;
+    // Aviso a la oficina solo si el chofer cambió algo de lo que leyó la cámara (sale en el tablero hasta que se revisa).
+    await sql`update ordenes_compra set correcciones_chofer = ${n ? sql.json(correcciones) : null},
+              correcciones_revisadas_en = null, correcciones_revisadas_por = null where id = ${oc.id}`;
     const res = await conciliar({ folio: revision.folio ?? null, total: Number(revision.total) || 0, conceptos }, origen);
     // Si no cuadra, el chofer sigue viendo la tabla (con lo que escribió) para revisar otra vez o tomar otra foto.
     return res.error ? { ...res, revisar: { ...revision, renglones: revisadas } } : res;
@@ -278,7 +282,10 @@ export async function subirFactura(_prev: EstadoFactura, fd: FormData): Promise<
   let archivo: string | null;
   try { archivo = await guardarArchivo(f, ["text/xml", "application/xml", "application/pdf", ...TIPOS_IMAGEN]); } catch (e) { return { error: (e as Error).message }; }
   await sql`update ordenes_compra set factura_archivo_id = ${archivo} where id = ${oc.id}`;
-  if (/xml/.test(f.type) || f.name.toLowerCase().endsWith(".xml")) return conciliar(leerCfdi(await f.text()), "");
+  if (/xml/.test(f.type) || f.name.toLowerCase().endsWith(".xml")) {
+    await sql`update ordenes_compra set correcciones_chofer = null where id = ${oc.id}`;
+    return conciliar(leerCfdi(await f.text()), "");
+  }
 
   // Paso 1 de la foto: leerla y armar el pedido con lo leído para que el chofer lo revise.
   const partidas = await sql<(PartidaOc & { costo: number | null })[]>`
