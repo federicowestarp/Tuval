@@ -87,10 +87,10 @@ export const IVA = 0.16;
 
 export { formatoMoneda } from "@/lib/catalogo-formato";
 
-export async function productoPorSku(sku: string): Promise<(Producto & { marca: string | null; existencia_prov: number }) | null> {
+export async function productoPorSku(sku: string): Promise<(Producto & { marca: string | null; sistema: string | null; existencia_prov: number }) | null> {
   if (!/^[A-Za-z0-9-]{1,60}$/.test(sku)) return null;
-  const [p] = await sql<(Producto & { marca: string | null; existencia_prov: number })[]>`
-    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.marca, p.imagen_url, pr.precio,
+  const [p] = await sql<(Producto & { marca: string | null; sistema: string | null; existencia_prov: number })[]>`
+    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.marca, p.sistema, p.imagen_url, pr.precio,
            coalesce((select sum(cantidad) from existencias e where e.producto_id = p.id), 0) existencia_prov
     from productos p
     left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')
@@ -98,15 +98,28 @@ export async function productoPorSku(sku: string): Promise<(Producto & { marca: 
   return p ?? null;
 }
 
-export async function relacionados(categoria: string, excluir: string, n = 4): Promise<Producto[]> {
+/** Misma categoría, primero los del mismo sistema de instalación (p. ej. conexiones PPR para un tubo PPR). */
+export async function relacionados(categoria: string, excluir: string, n = 4, sistema: string | null = null): Promise<Producto[]> {
   return sql<Producto[]>`
     select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio
     from productos p
     left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')
     where p.activo and p.categoria_id = ${categoria} and p.id <> ${excluir}
-    order by (pr.precio is null), random() limit ${n}`;
+    order by (p.sistema is not distinct from ${sistema} and ${sistema}::text is not null) desc, (pr.precio is null), random() limit ${n}`;
 }
 
 export async function skusPublicos(limite = 5000): Promise<{ sku: string }[]> {
   return sql<{ sku: string }[]>`select sku from productos where activo order by sku limit ${limite}`;
+}
+
+/** Herramienta del mismo sistema de instalación (PPR, gas…) que los productos dados y que no se lleva ya. */
+export async function herramientaPara(ids: string[], n = 4): Promise<(Producto & { sistema: string })[]> {
+  if (ids.length === 0) return [];
+  return sql<(Producto & { sistema: string })[]>`
+    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio, p.sistema
+    from productos p
+    left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')
+    where p.activo and p.categoria_id = 'herramienta' and p.id <> all(${ids}::uuid[])
+      and p.sistema in (select sistema from productos where id = any(${ids}::uuid[]) and categoria_id <> 'herramienta' and sistema is not null)
+    order by p.sistema, (pr.precio is null), p.nombre limit ${n}`;
 }

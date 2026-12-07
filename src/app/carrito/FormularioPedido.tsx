@@ -3,6 +3,7 @@
 import { useEnLinea } from "@/components/ModoSinConexion";
 import { AnilloBoton } from "@/components/Progreso";
 import { PagarEnCaja } from "./PagarEnCaja";
+import { HerramientaSugerida } from "./HerramientaSugerida";
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
@@ -99,6 +100,7 @@ export function FormularioPedido({ direcciones, haySucursal, nombre, telefono, r
           </li>
         ))}
       </ul>
+      <HerramientaSugerida />
       <PagarEnCaja telefono={telefono} />
       <p className="-mt-4 text-[13px] text-secundario">Confirmamos precios y existencias antes de surtir. <Link href="/tienda" className="text-azul underline">Seguir comprando</Link></p>
 

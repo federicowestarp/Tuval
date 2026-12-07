@@ -16,6 +16,10 @@ export type ProductoImportado = {
   existencia: number | null;
   satClave: string | null;
   satUnidad: string | null;
+  /** Clave del producto en el catálogo del proveedor (para pedirle y cuadrar su factura). */
+  skuProveedor: string | null;
+  /** Sistema de instalación (PPR, Gas PE-AL-PE…): une tubo, conexiones y su herramienta. */
+  sistema: string | null;
   atributos: Record<string, string>;
 };
 
@@ -29,6 +33,10 @@ const sinAcentos = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toL
 /** Por palabras del nombre primero (más preciso), luego por la categoría de origen. */
 export function categoriaTuval(nombre: string, categoriaOrigen = ""): ProductoImportado["categoria"] {
   const n = ` ${sinAcentos(nombre)} `;
+  // Herramienta de instalación (antes que tubería: "tijera para tubo", "resorte doblador para tubo").
+  if (/\b(tijeras?|cortatubos?|avellanador|resorte doblador|termofusora|calibrador|biseladora|dados? para termofusion)\b/.test(n)) return "herramienta";
+  // "Tubo … para compuertas" (riego) es tubería, no válvula.
+  if (/^ (tubo|tuberia)\b/.test(n) && !/\bconduit\b/.test(n)) return "tuberia";
   if (/\bvalv|\bcheck\b|\bllave de paso|\bcompuerta/.test(n)) return "valvulas";
   if (/\b(desnatador|skimmer|bomba de calor)\b/.test(n)) return "equipos";
   if (/\b(cuadro|tablero) electrico\b/.test(n)) return "electrico";
@@ -53,6 +61,12 @@ export function esServicio(nombre: string, categoriaOrigen = "", unidad = ""): b
   const n = sinAcentos(nombre), c = sinAcentos(categoriaOrigen), u = sinAcentos(unidad);
   if (/servicio/.test(c) || /servicio/.test(u)) return true;
   return /^(instalacion|cambio de|mano de obra|obra civil|material|colocacion|demolicion|reparacion|aplicacion de|gastos de envio)\b/.test(n.trim());
+}
+
+/** "PPR (herramienta)" → "PPR". El sistema es el mismo para el tubo, sus conexiones y su herramienta. */
+export function sistemaDe(linea: string): string | null {
+  const s = linea.replace(/\s*\((herramienta|conexiones?|accesorios?)\)\s*$/i, "").trim().slice(0, 60);
+  return s || null;
 }
 
 export function normalizarRenglon(r: Record<string, string>): ProductoImportado | null {
@@ -81,6 +95,8 @@ export function normalizarRenglon(r: Record<string, string>): ProductoImportado 
     existencia: num(g("existencia", "stock", "inventario")),
     satClave: /^\d{8}$/.test(g("sat_clave", "sat_product_code")) ? g("sat_clave", "sat_product_code") : null,
     satUnidad: /^[A-Z0-9]{2,3}$/.test(g("sat_unidad", "sat_unit_code")) ? g("sat_unidad", "sat_unit_code") : null,
+    skuProveedor: g("sku_proveedor", "clave_proveedor", "codigo_proveedor").trim().slice(0, 60) || null,
+    sistema: sistemaDe(g("sistema", "linea")),
     atributos,
   };
 }

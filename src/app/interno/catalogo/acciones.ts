@@ -57,17 +57,19 @@ export async function importarCatalogo(_prev: ResultadoImportacion, fd: FormData
     for (let i = 0; i < ps.length; i += 500) {
       const l = ps.slice(i, i + 500);
       const res = await tx<{ id: string; sku: string }[]>`
-        insert into productos (sku, nombre, categoria_id, unidad, atributos, sat_clave_prod_serv, sat_clave_unidad, origen, marca)
-        select sku, nombre, cat, unidad, atr::jsonb, sat, satu, ${origen}, marca
+        insert into productos (sku, nombre, categoria_id, unidad, atributos, sat_clave_prod_serv, sat_clave_unidad, origen, marca, sistema)
+        select sku, nombre, cat, unidad, atr::jsonb, sat, satu, ${origen}, marca, sis
         from unnest(${l.map((p) => p.sku)}::text[], ${l.map((p) => p.nombre)}::text[], ${l.map((p) => p.categoria)}::text[],
                     ${l.map((p) => p.unidad)}::text[], ${l.map((p) => JSON.stringify(p.atributos))}::text[],
-                    ${l.map((p) => p.satClave)}::text[], ${l.map((p) => p.satUnidad)}::text[], ${l.map((p) => p.marca)}::text[])
-             as t(sku, nombre, cat, unidad, atr, sat, satu, marca)
+                    ${l.map((p) => p.satClave)}::text[], ${l.map((p) => p.satUnidad)}::text[], ${l.map((p) => p.marca)}::text[],
+                    ${l.map((p) => p.sistema)}::text[])
+             as t(sku, nombre, cat, unidad, atr, sat, satu, marca, sis)
         on conflict (sku) do update set
           nombre = excluded.nombre, categoria_id = excluded.categoria_id, unidad = excluded.unidad,
           atributos = excluded.atributos, marca = excluded.marca, origen = excluded.origen,
           sat_clave_prod_serv = coalesce(excluded.sat_clave_prod_serv, productos.sat_clave_prod_serv),
           sat_clave_unidad = coalesce(excluded.sat_clave_unidad, productos.sat_clave_unidad),
+          sistema = coalesce(excluded.sistema, productos.sistema),
           activo = true
         returning id, sku`;
       res.forEach((x) => ids.set(x.sku, x.id));
@@ -90,12 +92,17 @@ export async function importarCatalogo(_prev: ResultadoImportacion, fd: FormData
       if (!pv) [pv] = await tx<{ id: string }[]>`insert into proveedores (nombre) values (${n}) returning id`;
       provIds.set(n, pv.id);
     }
-    const conCosto = ps.filter((p) => p.proveedor && p.costo != null);
-    if (conCosto.length) {
+    // Costo y clave del proveedor; un renglón sin costo no borra el último costo conocido.
+    const conProv = ps.filter((p) => p.proveedor && (p.costo != null || p.skuProveedor));
+    if (conProv.length) {
       await tx`
-        insert into productos_proveedor (producto_id, proveedor_id, costo)
-        select pid, prov, c from unnest(${conCosto.map((p) => id(p.sku))}::uuid[], ${conCosto.map((p) => provIds.get(p.proveedor!)!)}::uuid[], ${conCosto.map((p) => p.costo!)}::numeric[]) as t(pid, prov, c)
-        on conflict (producto_id, proveedor_id) do update set costo = excluded.costo, actualizado_en = now()`;
+        insert into productos_proveedor (producto_id, proveedor_id, costo, sku_proveedor)
+        select pid, prov, c, cl from unnest(${conProv.map((p) => id(p.sku))}::uuid[], ${conProv.map((p) => provIds.get(p.proveedor!)!)}::uuid[],
+                                            ${conProv.map((p) => p.costo)}::numeric[], ${conProv.map((p) => p.skuProveedor)}::text[]) as t(pid, prov, c, cl)
+        on conflict (producto_id, proveedor_id) do update set
+          costo = coalesce(excluded.costo, productos_proveedor.costo),
+          sku_proveedor = coalesce(excluded.sku_proveedor, productos_proveedor.sku_proveedor),
+          actualizado_en = now()`;
     }
 
     // Existencias en un almacén de tipo proveedor: así no se anuncia "Disponible hoy" en Tuval.
