@@ -130,15 +130,20 @@ export async function intentarAprobar(tx: Tx, pedidoId: string): Promise<{ aprob
 export type Diferencia = { producto: string; esperado: number; facturado: number; costoOc: number | null; costoFactura: number | null };
 
 /** Concilia la factura del proveedor contra la orden de compra por código del proveedor (y cantidad). */
-export async function conciliarFactura(tx: Tx, ocId: string, cfdi: ReturnType<typeof leerCfdi>) {
-  const partidas = await tx<{ producto: string; cantidad: number; costo: number | null; codigo: string | null }[]>`
-    select pr.nombre producto, ocp.cantidad::float cantidad, ocp.costo_unitario::float costo,
+/** `productoId` en un concepto (lo pone la lectura de la foto) liga el renglón con la partida sin depender de la descripción. */
+export type FacturaConceptos = { folio: string | null; total: number; conceptos: (ReturnType<typeof leerCfdi>["conceptos"][number] & { productoId?: string | null })[] };
+
+export async function conciliarFactura(tx: Tx, ocId: string, cfdi: FacturaConceptos) {
+  const partidas = await tx<{ producto_id: string; producto: string; cantidad: number; costo: number | null; codigo: string | null }[]>`
+    select pr.id producto_id, pr.nombre producto, ocp.cantidad::float cantidad, ocp.costo_unitario::float costo,
            (select sku_proveedor from productos_proveedor x where x.producto_id = pr.id and x.proveedor_id = oc.proveedor_id) codigo
     from orden_compra_partidas ocp join productos pr on pr.id = ocp.producto_id join ordenes_compra oc on oc.id = ocp.orden_id where ocp.orden_id = ${ocId}`;
   const usados = new Set<number>();
   const diferencias: Diferencia[] = [];
   for (const x of partidas) {
-    const i = cfdi.conceptos.findIndex((c, k) => !usados.has(k) && ((x.codigo && c.codigo === x.codigo) || c.descripcion.toLowerCase().includes(x.producto.toLowerCase().slice(0, 12))));
+    const libre = (k: number) => !usados.has(k);
+    let i = cfdi.conceptos.findIndex((c, k) => libre(k) && c.productoId === x.producto_id);
+    if (i < 0) i = cfdi.conceptos.findIndex((c, k) => libre(k) && ((x.codigo && c.codigo === x.codigo) || c.descripcion.toLowerCase().includes(x.producto.toLowerCase().slice(0, 12))));
     const c = i >= 0 ? cfdi.conceptos[i] : null;
     if (i >= 0) usados.add(i);
     const difPrecio = c && x.costo ? Math.abs(c.valorUnitario - x.costo) / x.costo > 0.01 : false;
