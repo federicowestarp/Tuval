@@ -8,7 +8,7 @@ import { TarjetaProducto } from "@/components/tienda/TarjetaProducto";
 import { BotonAgregarFicha } from "@/components/tienda/BotonAgregarFicha";
 import { Pastilla } from "@/components/ui";
 import { CATEGORIAS, esCategoria } from "@/lib/categorias";
-import { formatoMoneda, IVA, productoPorSku, relacionados } from "@/lib/catalogo";
+import { formatoMoneda, herramientaPara, IVA, productoPorSku, relacionados } from "@/lib/catalogo";
 import { urlPanel } from "@/lib/etiqueta";
 
 export async function generateMetadata(props: PageProps<"/producto/[sku]">): Promise<Metadata> {
@@ -38,7 +38,10 @@ async function Contenido({ params, searchParams }: Pick<PageProps<"/producto/[sk
   const p = await productoPorSku(sku);
   if (!p) notFound();
   const cat = CATEGORIAS.find((c) => c.id === p.categoria_id);
-  const otros = await relacionados(p.categoria_id, p.id);
+  const [otros, herramienta] = await Promise.all([
+    relacionados(p.categoria_id, p.id, 4, p.sistema),
+    p.categoria_id === "herramienta" ? [] : herramientaPara([p.id]),
+  ]);
 
   return (
     <>
@@ -57,11 +60,12 @@ async function Contenido({ params, searchParams }: Pick<PageProps<"/producto/[sk
           {cat && <p className="text-[13px] text-secundario">{cat.nombre}</p>}
           <h1 className="mt-1 font-display text-[32px] font-semibold leading-tight sm:text-4xl">{p.nombre}</h1>
           <p className="mt-2 text-[13px] text-secundario">SKU {p.sku}</p>
-          {Object.keys(p.atributos).length > 0 && (
+          {(Object.keys(p.atributos).length > 0 || p.sistema) && (
             <dl className="mt-6 divide-y divide-linea rounded-[20px] bg-niebla px-5">
               {Object.entries(p.atributos).map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">{k}</dt><dd className="font-medium">{v}</dd></div>
               ))}
+              {p.sistema && <div className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">{p.categoria_id === "herramienta" ? "Sirve para" : "Sistema"}</dt><dd className="font-medium">{p.sistema}</dd></div>}
               <div className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">Unidad</dt><dd className="font-medium">{p.unidad}</dd></div>
             </dl>
           )}
@@ -85,6 +89,17 @@ async function Contenido({ params, searchParams }: Pick<PageProps<"/producto/[sk
           )}
         </div>
       </div>
+
+      {herramienta.length > 0 && (
+        <section className="mt-16">
+          <h2 className="mb-4 font-display text-2xl font-semibold">Para instalarlo</h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {herramienta.map((o) => (
+              <TarjetaProducto key={o.id} id={o.id} sku={o.sku} nombre={o.nombre} unidad={o.unidad} categoria={o.categoria_id} atributos={o.atributos} precio={o.precio} imagen={o.imagen_url} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {otros.length > 0 && (
         <section className="mt-16">

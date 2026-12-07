@@ -3,6 +3,7 @@
 import { randomInt } from "node:crypto";
 import { sql } from "@/lib/db";
 import { cuentaActual, obtenerOCrearCuenta } from "@/lib/sesion";
+import { herramientaPara } from "@/lib/catalogo";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Sin letras/números que se confunden al dictarlos (0/O, 1/I).
@@ -26,4 +27,11 @@ export async function carritoParaCaja(lineas: { id: string; cantidad: number }[]
     if (r) return { codigo: r.codigo };
   }
   return { error: "No se pudo generar el código, intenta de nuevo." };
+}
+
+/** Herramienta del mismo sistema (PPR, gas…) que la tubería del carrito y que aún no lleva. */
+export async function herramientaSugerida(ids: string[]) {
+  const validos = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === "string" && UUID.test(x)).slice(0, 100);
+  const r = await herramientaPara(validos, 3);
+  return r.map((p) => ({ id: p.id, sku: p.sku, nombre: p.nombre, unidad: p.unidad, precio: p.precio, sistema: p.sistema }));
 }
