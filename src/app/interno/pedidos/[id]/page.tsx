@@ -12,7 +12,7 @@ import { urlArchivo } from "@/lib/url-archivo";
 import { urlBase } from "@/lib/url";
 import { requerirInterno } from "@/lib/equipo";
 import { NavegacionInterna } from "../../Navegacion";
-import { aprobarManual, cambiarEstado, clienteAcepto, enviarOrdenWA, guardarWhatsAppProveedor, reconfirmarProveedor, registrarCobro, solicitarCotizacionWA, surtirDeSucursal } from "../acciones";
+import { aprobarManual, cambiarEstado, clienteAcepto, enviarOrdenWA, guardarWhatsAppProveedor, reconfirmarProveedor, registrarCobro, revisarCorreccionesChofer, solicitarCotizacionWA, surtirDeSucursal } from "../acciones";
 import { BotonWhatsApp } from "./BotonWhatsApp";
 import { proveedoresDelPedido, type Diferencia } from "@/lib/proceso";
 import { PedirAOtro } from "./PedirAOtro";
@@ -62,8 +62,10 @@ async function Contenido({ params }: Pick<PageProps<"/interno/pedidos/[id]">, "p
   const esAdmin = puede(yo.rol, "admin");
   const [provs, ocs, [ap], todosProv] = await Promise.all([
     proveedoresDelPedido(pedido.id),
-    sql<{ id: string; folio: string; proveedor: string; enviada_en: Date | null; conciliada_en: Date | null; factura_folio: string | null; diferencias: Diferencia[] | null; total: number | null }[]>`
-      select oc.id, oc.folio, pr.nombre proveedor, oc.enviada_en, oc.conciliada_en, oc.factura_folio, oc.diferencias, oc.total::float total
+    sql<{ id: string; folio: string; proveedor: string; enviada_en: Date | null; conciliada_en: Date | null; factura_folio: string | null; diferencias: Diferencia[] | null; total: number | null;
+          factura_archivo_id: string | null; correcciones_chofer: { producto: string; leido: number; chofer: number }[] | null; correcciones_revisadas: boolean }[]>`
+      select oc.id, oc.folio, pr.nombre proveedor, oc.enviada_en, oc.conciliada_en, oc.factura_folio, oc.diferencias, oc.total::float total,
+             oc.factura_archivo_id, oc.correcciones_chofer, oc.correcciones_revisadas_en is not null correcciones_revisadas
       from ordenes_compra oc join proveedores pr on pr.id = oc.proveedor_id where oc.pedido_id = ${pedido.id} and oc.estado <> 'cancelada' order by oc.creado_en`,
     sql<{ aprobado_por: string | null; cliente_id: string | null; pagado: number; en_surtido: boolean }[]>`
       select aprobado_por, cliente_id, surtir_en_sucursal_desde is not null en_surtido, coalesce((select sum(monto) from pagos g where g.pedido_id = p.id and g.estado = 'confirmado'), 0)::float pagado from pedidos p where p.id = ${pedido.id}`,
@@ -175,6 +177,18 @@ async function Contenido({ params }: Pick<PageProps<"/interno/pedidos/[id]">, "p
                 <div key={o.id}>
                   <p className={o.conciliada_en ? "text-emerald-700" : o.diferencias?.length ? "font-semibold text-red-700" : "text-secundario"}>
                     {o.proveedor}: {o.conciliada_en ? `conciliada ✓ ${o.factura_folio ?? ""}` : o.diferencias?.length ? `${o.diferencias.length} diferencia(s) con ${o.folio}` : "la sube el chofer al recoger"}</p>
+                  {o.correcciones_chofer?.length ? (
+                    <div className={`mb-1 rounded-lg p-2 text-[13px] ${o.correcciones_revisadas ? "bg-niebla" : "bg-amber-50"}`}>
+                      <p className="font-semibold">{o.correcciones_revisadas ? "Corrección del chofer (revisada)" : "⚠ El chofer corrigió lo que leyó la cámara"}</p>
+                      <ul>{o.correcciones_chofer.map((c, i) => <li key={i}>{c.producto}: la foto leyó {c.leido}, el chofer puso {c.chofer}</li>)}</ul>
+                      <div className="mt-1 flex flex-wrap items-center gap-3">
+                        {o.factura_archivo_id && <a href={urlArchivo(o.factura_archivo_id)} target="_blank" className="text-azul underline">Ver foto de la factura</a>}
+                        {!o.correcciones_revisadas && (
+                          <form action={revisarCorreccionesChofer}><input type="hidden" name="oc_id" value={o.id} /><button className="rounded-full bg-azul px-3 py-1 font-semibold text-white">Ya lo revisé</button></form>
+                        )}
+                      </div>
+                    </div>
+                  ) : null}
                   {o.diferencias?.length ? (
                     <ul className="rounded-lg bg-red-50 p-2 text-[13px]">{o.diferencias.map((d, i) => <li key={i}>{d.producto}: pedido {d.esperado}, facturado {d.facturado}{d.costoFactura != null && d.costoOc != null && d.costoFactura !== d.costoOc ? ` · precio ${d.costoOc} → ${d.costoFactura}` : ""}</li>)}</ul>
                   ) : null}

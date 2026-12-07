@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { IconoCamara } from "@/components/Iconos";
+import { reducirFoto } from "@/lib/reducir-foto";
 
 /** Toma o elige una foto y la reduce en el teléfono (máx. 1600 px, JPEG) antes de subirla. */
 export function CampoFoto({ name, etiqueta, ayuda }: { name: string; etiqueta: string; ayuda?: string }) {
@@ -14,21 +15,13 @@ export function CampoFoto({ name, etiqueta, ayuda }: { name: string; etiqueta: s
     if (!f || !f.type.startsWith("image/")) return;
     setProcesando(true);
     try {
-      const bmp = await createImageBitmap(f);
-      const escala = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(bmp.width * escala);
-      canvas.height = Math.round(bmp.height * escala);
-      canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.8));
-      if (blob && input.current) {
+      const reducida = await reducirFoto(f); // si no se puede reducir, se sube tal cual
+      if (input.current) {
         const dt = new DataTransfer();
-        dt.items.add(new File([blob], "foto.jpg", { type: "image/jpeg" }));
+        dt.items.add(reducida);
         input.current.files = dt.files;
-        setVista(URL.createObjectURL(blob));
       }
-    } catch {
-      setVista(URL.createObjectURL(f)); // si no se puede reducir, se sube tal cual
+      setVista(URL.createObjectURL(reducida));
     } finally {
       setProcesando(false);
     }
