@@ -26,7 +26,8 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/p
   await requerirInterno("admin");
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  const [listas, categorias, margenes, sinCosto, productos] = await Promise.all([
+  const dias = [30, 90, 365].includes(Number(sp.d)) ? Number(sp.d) : 90;
+  const [listas, categorias, margenes, sinCosto, productos, cambiosCosto] = await Promise.all([
     sql<{ id: string; nombre: string; descripcion: string | null; margen_base: number | null; con_precio: number; clientes: number; acumula_puntos: boolean }[]>`
       select l.id, l.nombre, l.descripcion, l.margen_base::float margen_base, l.acumula_puntos,
              (select count(*)::int from precios p where p.lista_id = l.id) con_precio,
@@ -35,11 +36,30 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/p
     sql<{ id: string; nombre: string }[]>`select id, nombre from categorias order by orden, nombre`,
     sql<{ lista_id: string; categoria_id: string; margen: number }[]>`select lista_id, categoria_id, margen::float margen from margenes_lista`,
     sql<{ n: number }[]>`select count(*)::int n from productos p where p.activo and p.costo_promedio is null and not exists (select 1 from productos_proveedor pp where pp.producto_id = p.id and pp.costo > 0)`,
-    q.length >= 2 ? sql<{ id: string; nombre: string; sku: string; costo: number | null; precios: { lista: string; precio: number; fijo: boolean }[] }[]>`
+    q.length >= 2 ? sql<{ id: string; nombre: string; sku: string; costo: number | null; precios: { lista: string; precio: number; fijo: boolean }[]; historial: { proveedor: string; costo: number; fecha: string }[] }[]>`
       select p.id, p.nombre, p.sku, coalesce(p.costo_promedio, (select min(costo) from productos_proveedor pp where pp.producto_id = p.id and pp.costo > 0))::float costo,
-             coalesce((select json_agg(json_build_object('lista', pr.lista_id, 'precio', pr.precio, 'fijo', pr.fijo)) from precios pr where pr.producto_id = p.id), '[]') precios
+             coalesce((select json_agg(json_build_object('lista', pr.lista_id, 'precio', pr.precio, 'fijo', pr.fijo)) from precios pr where pr.producto_id = p.id), '[]') precios,
+             coalesce((select json_agg(x order by x.fecha desc) from (
+               select pv.nombre proveedor, h.costo::float costo, h.registrado_en fecha from costos_historial h join proveedores pv on pv.id = h.proveedor_id
+               where h.producto_id = p.id order by h.registrado_en desc limit 8) x), '[]') historial
       from productos p where p.activo and unaccent(lower(p.nombre || ' ' || p.sku)) like unaccent(lower(${"%" + q + "%"})) order by p.nombre limit 20` : Promise.resolve([]),
+    // Costo al inicio del periodo (o el anterior al primer cambio dentro del periodo) contra el costo de hoy.
+    sql<{ producto: string; sku: string; proveedor: string; inicial: number; actual: number; cambios: number }[]>`
+      select p.nombre producto, p.sku, pv.nombre proveedor, c.cambios,
+             coalesce((select a.costo from costos_historial a where a.producto_id = c.producto_id and a.proveedor_id = c.proveedor_id
+                         and a.registrado_en < now() - make_interval(days => ${dias}) order by a.registrado_en desc limit 1),
+                      (select a.costo_anterior from costos_historial a where a.producto_id = c.producto_id and a.proveedor_id = c.proveedor_id
+                         and a.registrado_en >= now() - make_interval(days => ${dias}) and a.costo_anterior is not null order by a.registrado_en limit 1))::float inicial,
+             (select a.costo from costos_historial a where a.producto_id = c.producto_id and a.proveedor_id = c.proveedor_id order by a.registrado_en desc limit 1)::float actual
+      from (select producto_id, proveedor_id, count(*)::int cambios from costos_historial
+            where registrado_en >= now() - make_interval(days => ${dias}) and costo_anterior is not null group by 1, 2) c
+      join productos p on p.id = c.producto_id join proveedores pv on pv.id = c.proveedor_id`,
   ]);
+  const variaciones = cambiosCosto.filter((c) => c.inicial > 0 && c.actual !== c.inicial)
+    .map((c) => ({ ...c, pct: (c.actual / c.inicial - 1) * 100 })).sort((a, b) => b.pct - a.pct);
+  const subieron = variaciones.filter((v) => v.pct > 0);
+  const promedio = variaciones.length ? variaciones.reduce((s, v) => s + v.pct, 0) / variaciones.length : 0;
+  const fmtPct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(1)}%`;
   const m = (l: string, c: string) => margenes.find((x) => x.lista_id === l && x.categoria_id === c)?.margen;
   return (
     <>
@@ -70,11 +90,48 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/p
         <form action={crearLista} className="mt-2 flex flex-wrap gap-2"><input name="nombre" placeholder="Nombre" className={campo} /><input name="descripcion" placeholder="Para quién es" className={campo} /><button className="rounded-full bg-azul px-4 font-semibold text-white">Crear</button></form>
       </details>
       <section className="space-y-3 rounded-[20px] bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Costo de adquisición: cómo ha cambiado</h2>
+          <nav className="flex gap-1 text-[13px]">
+            {[30, 90, 365].map((d) => (
+              <a key={d} href={`?d=${d}${q ? `&q=${encodeURIComponent(q)}` : ""}`} className={`rounded-full px-3 py-1 ${d === dias ? "bg-azul text-white" : "bg-niebla"}`}>{d === 365 ? "1 año" : `${d} días`}</a>
+            ))}
+          </nav>
+        </div>
+        {variaciones.length === 0 ? (
+          <p className="text-[14px] text-secundario">Sin cambios de costo en este periodo. El historial empieza a contar desde que se activó; cada lista de precios o factura del proveedor que cambie un costo queda registrada.</p>
+        ) : (
+          <>
+            <p className="text-[14px]">{variaciones.length} productos cambiaron de costo · {subieron.length} subieron · cambio promedio <span className="font-semibold">{fmtPct(promedio)}</span></p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[14px]">
+                <thead className="text-left text-[12px] text-secundario"><tr><th className="py-1 pr-2 font-normal">Producto</th><th className="pr-2 font-normal">Proveedor</th><th className="pr-2 text-right font-normal">Antes</th><th className="pr-2 text-right font-normal">Hoy</th><th className="text-right font-normal">Cambio</th></tr></thead>
+                <tbody className="divide-y divide-linea">
+                  {variaciones.slice(0, 40).map((v) => (
+                    <tr key={`${v.sku}-${v.proveedor}`}>
+                      <td className="py-1.5 pr-2"><a href={`?d=${dias}&q=${encodeURIComponent(v.sku)}`} className="hover:text-azul">{v.producto}</a></td>
+                      <td className="pr-2 text-secundario">{v.proveedor}</td>
+                      <td className="pr-2 text-right">{pesos(v.inicial)}</td>
+                      <td className="pr-2 text-right">{pesos(v.actual)}</td>
+                      <td className={`text-right font-semibold ${v.pct > 0 ? "text-red-700" : "text-green-700"}`}>{fmtPct(v.pct)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {variaciones.length > 40 && <p className="text-[12px] text-secundario">Se muestran los 40 con mayor cambio de {variaciones.length}.</p>}
+          </>
+        )}
+      </section>
+      <section className="space-y-3 rounded-[20px] bg-white p-5">
         <h2 className="font-semibold">Precio fijo por producto</h2>
-        <form className="flex gap-2"><input name="q" defaultValue={q} placeholder="Buscar producto" className="h-10 flex-1 rounded-full border border-linea px-4" /><button className="h-10 rounded-full bg-azul px-4 font-semibold text-white">Buscar</button></form>
+        <form className="flex gap-2"><input type="hidden" name="d" value={dias} /><input name="q" defaultValue={q} placeholder="Buscar producto" className="h-10 flex-1 rounded-full border border-linea px-4" /><button className="h-10 rounded-full bg-azul px-4 font-semibold text-white">Buscar</button></form>
         {productos.map((p) => (
           <div key={p.id} className="rounded-xl bg-niebla p-3 text-[14px]">
             <p className="font-semibold">{p.nombre} <span className="font-normal text-secundario">· {p.sku} · costo {p.costo != null ? pesos(p.costo) : "sin costo"}</span></p>
+            {p.historial.length > 0 && (
+              <p className="mt-1 text-[12px] text-secundario">Costo de compra: {p.historial.map((h) => `${pesos(h.costo)} ${h.proveedor} ${new Date(h.fecha).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "2-digit", timeZone: "America/Mexico_City" })}`).join(" ← ")}</p>
+            )}
             <div className="mt-1 flex flex-wrap gap-2">
               {listas.map((l) => {
                 const pr = p.precios.find((x) => x.lista === l.id);
