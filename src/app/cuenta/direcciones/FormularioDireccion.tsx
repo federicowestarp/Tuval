@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import dynamic from "next/dynamic";
 import { guardarDireccion, type EstadoDireccion } from "./acciones";
 import { CampoFoto } from "@/components/formularios/CampoFoto";
+import { CampoDireccion } from "@/components/formularios/CampoDireccion";
 import { Segmentado } from "@/components/Segmentado";
 import { campo, clasesBoton, etiqueta } from "@/components/ui";
 import { ESTADOS } from "@/lib/corte";
@@ -31,7 +32,7 @@ export function FormularioDireccion({ volver }: { volver?: string }) {
         </div>
         <div>
           <label className={etiqueta} htmlFor="direccion">Dirección</label>
-          <input id="direccion" name="direccion" defaultValue={v.direccion} className={campo} placeholder="Calle, número, colonia, C.P." autoComplete="street-address" required />
+          <CampoDireccion key={v.direccion ?? ""} defaultValue={v.direccion} />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>

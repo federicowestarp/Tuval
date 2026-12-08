@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
 import { CLAVE_GOOGLE, crearMapaGoogle } from "./mapa-google";
+import { EVENTO_UBICAR } from "./CampoDireccion";
 
 /** Centro por defecto: Puebla (zócalo). El cliente mueve el pin o usa su ubicación. */
 const PUEBLA: [number, number] = [19.0433, -98.1981];
@@ -86,6 +87,19 @@ export function MapaUbicacion({ lat, lng }: { lat?: number; lng?: number }) {
       quitarGoogle?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- el mapa se crea una sola vez
+  }, []);
+
+  // Al elegir una dirección sugerida, el pin se pone solo (el cliente puede moverlo si no quedó exacto).
+  useEffect(() => {
+    const f = (e: Event) => {
+      const { lat, lng } = (e as CustomEvent<{ lat: number; lng: number }>).detail;
+      const punto: [number, number] = [lat, lng];
+      if (mapaRef.current) mapaRef.current.mover(punto);
+      else { pendiente.current = punto; setPos(punto); }
+      setAviso("Pusimos el punto con la dirección. Muévelo a la entrada si hace falta.");
+    };
+    window.addEventListener(EVENTO_UBICAR, f);
+    return () => window.removeEventListener(EVENTO_UBICAR, f);
   }, []);
 
   const usarMiUbicacion = () => {

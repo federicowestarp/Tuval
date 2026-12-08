@@ -1,14 +1,25 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { requerirInterno } from "@/lib/equipo";
 import { leerCoordenadas } from "@/lib/planear-ruta";
-import { replanear } from "@/lib/rutas-plan";
+import { afinarConGoogle, replanear } from "@/lib/rutas-plan";
 import { refrescar } from "@/lib/refrescar";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const t = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+
+/** Afina con Google al terminar la respuesta (no hace esperar); al terminar, refresca rutas y chofer. */
+async function conGoogle(rutaId: string) {
+  after(async () => {
+    try {
+      if (await afinarConGoogle(rutaId)) { revalidatePath("/interno/rutas"); revalidatePath("/interno/chofer"); }
+    } catch (e) { console.error("afinarConGoogle", (e as Error).message); }
+  });
+}
 
 /** Asigna los pedidos elegidos a la ruta del chofer en esa fecha y la arma (orden por hora límite y cercanía). */
 export async function armarRuta(fd: FormData) {
@@ -35,6 +46,8 @@ export async function armarRuta(fd: FormData) {
     }
     await replanear(tx, r.id);
   });
+  // Tiempos reales de manejo: se piden a Google sin hacer esperar a quien planea.
+  await conGoogle(rutaId);
   refrescar("/interno/rutas");
   refrescar("/interno/chofer");
   redirect(`/interno/rutas?fecha=${fecha}#ruta-${rutaId}`);
@@ -45,6 +58,7 @@ export async function reoptimizar(fd: FormData) {
   const id = t(fd, "ruta");
   if (!UUID.test(id)) return;
   await sql.begin((tx) => replanear(tx, id));
+  await conGoogle(id);
   refrescar("/interno/rutas");
   refrescar("/interno/chofer");
 }
@@ -53,10 +67,12 @@ export async function quitarDeRuta(fd: FormData) {
   await requerirInterno("operador");
   const id = t(fd, "entrega");
   if (!UUID.test(id)) return;
+  let rutaAfinar = "";
   await sql.begin(async (tx) => {
     const [e] = await tx<{ ruta_id: string }[]>`delete from entregas where id = ${id} and estado = 'programada' returning ruta_id`;
-    if (e?.ruta_id) await replanear(tx, e.ruta_id);
+    if (e?.ruta_id) { await replanear(tx, e.ruta_id); rutaAfinar = e.ruta_id; }
   });
+  if (rutaAfinar) await conGoogle(rutaAfinar);
   refrescar("/interno/rutas");
   refrescar("/interno/chofer");
 }
