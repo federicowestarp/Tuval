@@ -1,4 +1,4 @@
-import { detalleLugar, sugerirDirecciones } from "@/lib/google-maps";
+import { detalleLugar, motivoFalla, sugerirDirecciones } from "@/lib/google-maps";
 
 /**
  * Autocompletar direcciones (Google Places) sin exponer la clave del servidor.
@@ -29,5 +29,5 @@ export async function GET(req: Request) {
   const q = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
   if (q.length < 4) return Response.json({ sugerencias: [] }, sinCache);
   const sugerencias = await sugerirDirecciones(q, sesion);
-  return Response.json({ sugerencias: sugerencias ?? [], disponible: sugerencias !== null }, sinCache);
+  return Response.json({ sugerencias: sugerencias ?? [], disponible: sugerencias !== null, ...(sugerencias === null ? { motivo: motivoFalla() } : {}) }, sinCache);
 }

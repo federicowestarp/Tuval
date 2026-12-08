@@ -8,6 +8,10 @@ import type { Punto } from "@/lib/planear-ruta";
 const CLAVE = process.env.GOOGLE_MAPS_API_KEY ?? "";
 export const hayGoogle = () => CLAVE.length > 0;
 
+/** Último motivo de falla (sin datos sensibles), para diagnosticar desde la app: sin clave, permiso, API sin activar… */
+let ultimoMotivo = "";
+export const motivoFalla = () => (CLAVE ? ultimoMotivo : "sin_clave");
+
 async function pedir<T>(url: string, init: RequestInit & { campos?: string }, ms = 6000): Promise<T | null> {
   if (!CLAVE) return null;
   try {
@@ -17,10 +21,19 @@ async function pedir<T>(url: string, init: RequestInit & { campos?: string }, ms
       signal: AbortSignal.timeout(ms),
       cache: "no-store",
     });
-    if (!r.ok) { console.error("google-maps", url.split("?")[0], r.status, (await r.text()).slice(0, 300)); return null; }
+    if (!r.ok) {
+      const cuerpo = await r.text();
+      console.error("google-maps", url.split("?")[0], r.status, cuerpo.slice(0, 300));
+      let razon = "";
+      try { const j = JSON.parse(cuerpo); razon = [j.error?.status, j.error?.details?.find((d: { reason?: string }) => d.reason)?.reason].filter(Boolean).join(":"); } catch { /* no JSON */ }
+      ultimoMotivo = `http_${r.status}${razon ? `:${razon}` : ""}`;
+      return null;
+    }
+    ultimoMotivo = "";
     return (await r.json()) as T;
   } catch (e) {
     console.error("google-maps", url.split("?")[0], (e as Error).message);
+    ultimoMotivo = (e as Error).name === "TimeoutError" ? "tiempo_agotado" : "red";
     return null;
   }
 }
