@@ -24,6 +24,14 @@ export function MapaUbicacion({ lat, lng }: { lat?: number; lng?: number }) {
       // Con clave de Google, mapa de Google (calles conocidas y satélite); si no carga, sigue el mapa gratuito.
       if (CLAVE_GOOGLE && div.current) {
         try {
+          // Si Google rechaza la clave (sitio no autorizado, API sin activar), en vez de su recuadro de error va el mapa gratuito.
+          (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {
+            console.error("Google Maps rechazó la clave del mapa (revisa Sitios web y Maps JavaScript API en Google Cloud). Se usa el mapa gratuito.");
+            quitarGoogle?.();
+            if (cancelado || !div.current) return;
+            div.current.innerHTML = "";
+            gratis();
+          };
           const g = await crearMapaGoogle(div.current, pos ?? PUEBLA, !!pos, (p) => setPos(p));
           if (cancelado) return g.quitar();
           quitarGoogle = g.quitar;
@@ -35,6 +43,12 @@ export function MapaUbicacion({ lat, lng }: { lat?: number; lng?: number }) {
           div.current.innerHTML = "";
         }
       }
+      await gratis();
+    })();
+
+    /** Mapa gratuito (OpenStreetMap) con el pin de Tuval. */
+    async function gratis() {
+      if (mapa) return;
       const L = await import("leaflet");
       if (cancelado || !div.current) return;
       // Pin con el símbolo de Tuval (anillo abierto + punto cian), apoyado en la punta.
@@ -80,7 +94,7 @@ export function MapaUbicacion({ lat, lng }: { lat?: number; lng?: number }) {
         },
       };
       if (pendiente.current) mapaRef.current.mover(pendiente.current);
-    })();
+    }
     return () => {
       cancelado = true;
       mapa?.remove();
