@@ -111,8 +111,8 @@ html.arranque-visto .arranque { display: none; }
 
 /* Mapa con el estilo de Tuval: calles en tonos azul-gris claros, controles redondos y discretos.
    Mismo mapa gratuito (OpenStreetMap), solo se le cambia el color en el navegador. */
-/* Antes se teñía de azul con sepia y se veía lavado; ahora solo se le baja el color para que el pin de Tuval sea lo que resalte. */
-.mapa-tuval .leaflet-tile-pane { filter: saturate(0.45) brightness(1.04) contrast(0.96); }
+/* Mapa gratuito de respaldo en gris neutro (sin tintes): lo único con color es el pin de Tuval. */
+.mapa-tuval .leaflet-tile-pane { filter: grayscale(1) brightness(1.06) contrast(0.88); }
 .mapa-tuval .leaflet-container, .mapa-tuval { font-family: inherit; }
 .mapa-tuval .leaflet-control-zoom { border: 0 !important; box-shadow: 0 4px 14px rgb(11 46 92 / 0.18) !important; border-radius: 9999px !important; overflow: hidden; margin: 0 12px 12px 0 !important; }
 .mapa-tuval .leaflet-control-zoom a { width: 38px !important; height: 38px !important; line-height: 36px !important; color: #0b2e5c !important; font-size: 20px !important; border: 0 !important; background: rgb(255 255 255 / 0.92) !important; backdrop-filter: blur(8px); }
