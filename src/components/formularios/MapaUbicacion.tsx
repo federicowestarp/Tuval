@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
+import { CLAVE_GOOGLE, crearMapaGoogle } from "./mapa-google";
 
 /** Centro por defecto: Puebla (zócalo). El cliente mueve el pin o usa su ubicación. */
 const PUEBLA: [number, number] = [19.0433, -98.1981];
@@ -16,8 +17,23 @@ export function MapaUbicacion({ lat, lng }: { lat?: number; lng?: number }) {
 
   useEffect(() => {
     let mapa: import("leaflet").Map | undefined;
+    let quitarGoogle: (() => void) | undefined;
     let cancelado = false;
     (async () => {
+      // Con clave de Google, mapa de Google (calles conocidas y satélite); si no carga, sigue el mapa gratuito.
+      if (CLAVE_GOOGLE && div.current) {
+        try {
+          const g = await crearMapaGoogle(div.current, pos ?? PUEBLA, !!pos, (p) => setPos(p));
+          if (cancelado) return g.quitar();
+          quitarGoogle = g.quitar;
+          mapaRef.current = { mover: (p) => { g.mover(p); setPos(p); } };
+          if (pendiente.current) mapaRef.current.mover(pendiente.current);
+          return;
+        } catch {
+          if (cancelado || !div.current) return;
+          div.current.innerHTML = "";
+        }
+      }
       const L = await import("leaflet");
       if (cancelado || !div.current) return;
       // Pin con el símbolo de Tuval (anillo abierto + punto cian), apoyado en la punta.
@@ -67,6 +83,7 @@ export function MapaUbicacion({ lat, lng }: { lat?: number; lng?: number }) {
     return () => {
       cancelado = true;
       mapa?.remove();
+      quitarGoogle?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- el mapa se crea una sola vez
   }, []);

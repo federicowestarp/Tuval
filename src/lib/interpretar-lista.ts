@@ -28,6 +28,10 @@ Reglas:
   tuerca unión = tuerca unión; bushing / reducción = reducción bushing; niple; codo de 90 / de 45; tee / te; tapón; adaptador macho/hembra;
   chalupa = caja de conexiones; mufa; apagador; contacto; cable del 12 = cable THW calibre 12; poliducto; tinaco; flotador; teflón = cinta teflón;
   pegamento = cemento/adhesivo PVC; tubo hidráulico = tubo PVC hidráulico; cédula 40/80; CPVC; galvanizado; cobre.
+- Cédula por uso, solo si el cliente menciona el uso y no dice la cédula (agrégala a la descripción y a las búsquedas más
+  específicas; no cambies el material que dijo):
+  · aire acondicionado de edificios (clima, agua helada, chiller, fan coil) → cédula 80;
+  · alberca (filtrado, retorno, desnatador, dren de fondo, cuarto de máquinas) → cédula 40.
 - "busqueda": variantes cortas para buscar en el catálogo (sin artículos ni cantidades), de específica a general. Ej.: ["cople pvc 1/2", "cople 1/2", "cople"].
 - No inventes productos que el cliente no pidió. Ignora saludos y relleno.`;
 

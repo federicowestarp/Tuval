@@ -58,7 +58,7 @@ export async function datosTablero(r: Rango) {
   cacheTag("tablero");
   const { d, h } = limites(r);
   const extra = datosExtra(r);
-  const [estados, flujo, cancelados, etapas, rutas, finanzas, gastos, flotilla, nomina, pendientes] = await Promise.all([
+  const [estados, flujo, cancelados, etapas, rutas, finanzas, gastos, flotilla, nomina, pendientes, correcciones] = await Promise.all([
     // Pedidos abiertos hoy, por etapa (foto del momento, no del periodo)
     sql<{ etapa: string; n: number }[]>`
       select etapa, n from (
@@ -193,8 +193,16 @@ export async function datosTablero(r: Rango) {
       select p.folio, p.id, round((extract(epoch from now() - coalesce(
         (select max(e.creado_en) from pedido_eventos e where e.pedido_id = p.id and e.estado = 'comprado_proveedor'), p.creado_en)) / 3600)::numeric, 1)::float horas
       from pedidos p where p.estado = 'comprado_proveedor' order by horas desc limit 20`,
+    // Facturas en las que el chofer corrigió lo que leyó la cámara y la oficina aún no revisa (sin importar el periodo).
+    sql<{ pedido_id: string; pedido: string; oc: string; proveedor: string; chofer: string | null; cambios: number }[]>`
+      select p.id pedido_id, p.folio pedido, oc.folio oc, pr.nombre proveedor,
+             (select u.nombre from pedido_eventos e join usuarios_internos u on u.id = e.usuario_id
+               where e.pedido_id = p.id and e.nota like 'Factura (leída de foto%' order by e.creado_en desc limit 1) chofer,
+             jsonb_array_length(oc.correcciones_chofer)::int cambios
+      from ordenes_compra oc join pedidos p on p.id = oc.pedido_id join proveedores pr on pr.id = oc.proveedor_id
+      where oc.correcciones_chofer is not null and oc.correcciones_revisadas_en is null order by p.folio desc limit 20`,
   ]);
-  return { estados, flujo: flujo[0], cancelados, etapas, rutas, finanzas: finanzas[0], gastos, flotilla, nomina, pendientes, ...(await extra) };
+  return { estados, flujo: flujo[0], cancelados, etapas, rutas, finanzas: finanzas[0], gastos, flotilla, nomina, pendientes, correcciones, ...(await extra) };
 }
 
 /** Mostrador, inventario, canales y paradas del chofer. */

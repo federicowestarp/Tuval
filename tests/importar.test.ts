@@ -46,3 +46,23 @@ test("casos de PurAqua", () => {
   const [r] = leerCsv("nombre,proveedor,costo\nBomba X,Sin proveedor,10\n");
   assert.equal(normalizarRenglon(r)!.proveedor, null);
 });
+
+test("herramienta de instalación y tubos de riego para compuertas", () => {
+  assert.equal(categoriaTuval("Tijera cortatubo PPR 20 a 32 mm Cresco"), "herramienta");
+  assert.equal(categoriaTuval("Kit termofusora y dados PPR 20 a 32 mm Cresco"), "herramienta");
+  assert.equal(categoriaTuval("Avellanador múltiple para gas PE-AL-PE 16-32 mm Cresco"), "herramienta");
+  assert.equal(categoriaTuval("Resorte doblador exterior para tubo gas PE-AL-PE 16 mm Cresco"), "herramienta");
+  assert.equal(categoriaTuval("Tubo PVC para compuertas clase 3.5 160 mm riego Cresco"), "tuberia");
+  assert.equal(categoriaTuval("Válvula para empotrar PPR clase 20 1/2\" (20 mm) Cresco"), "valvulas");
+  assert.equal(categoriaTuval("Tubo conduit PVC pesado 1\" Cresco"), "electrico");
+});
+
+test("clave del proveedor y sistema de instalación", () => {
+  const p = normalizarRenglon({ sku: "CRE-PPR-TIJERA", nombre: "Tijera cortatubo PPR Cresco", proveedor: "EMMSA", sku_proveedor: "VDUPPR-005", linea: "PPR (herramienta)" })!;
+  assert.equal(p.skuProveedor, "VDUPPR-005");
+  assert.equal(p.sistema, "PPR");
+  assert.equal(p.categoria, "herramienta");
+  const t = normalizarRenglon({ nombre: "Tubo PPR clase 16 20 mm Cresco", linea: "PPR" })!;
+  assert.equal(t.sistema, "PPR");
+  assert.equal(t.skuProveedor, null);
+});

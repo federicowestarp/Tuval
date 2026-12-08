@@ -110,6 +110,19 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/t
             <Indicador key={r.lugar} etiqueta={`Espera en ${r.lugar.replace("Emmsa · ", "Emmsa ")}`} valor={r.espera_min != null ? `${r.espera_min} min` : "—"} nota={`${r.visitas} visitas`} />
           ))}
         </div>
+        {t.correcciones.length > 0 && (
+          <Caja>
+            <p className="mb-2 font-semibold">⚠ El chofer corrigió lo que leyó la cámara</p>
+            <ul className="divide-y divide-linea text-[14px]">
+              {t.correcciones.map((x) => (
+                <li key={x.oc} className="flex flex-wrap justify-between gap-2 py-2">
+                  <Link href={`/interno/pedidos/${x.pedido_id}`} className="text-azul">{x.pedido} · {x.oc}</Link>
+                  <span className="text-secundario">{x.proveedor}{x.chofer ? ` · ${x.chofer}` : ""} · {x.cambios} cantidad{x.cambios === 1 ? "" : "es"}</span>
+                </li>
+              ))}
+            </ul>
+          </Caja>
+        )}
         {t.pendientes.length > 0 && (
           <Caja>
             <p className="mb-2 font-semibold">Por recoger con el proveedor</p>

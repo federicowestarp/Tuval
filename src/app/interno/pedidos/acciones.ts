@@ -176,3 +176,15 @@ export async function guardarWhatsAppProveedor(fd: FormData) {
   await sql`update proveedores set whatsapp = ${tel} where id = ${id}`;
   refrescar("/interno/pedidos");
 }
+
+/** La oficina revisó la factura en la que el chofer corrigió lo que leyó la cámara: el aviso deja de salir en el tablero. */
+export async function revisarCorreccionesChofer(fd: FormData) {
+  const yo = await requerirInterno("operador");
+  const id = String(fd.get("oc_id"));
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return;
+  const [oc] = await sql<{ pedido_id: string }[]>`
+    update ordenes_compra set correcciones_revisadas_en = now(), correcciones_revisadas_por = ${yo.id}
+    where id = ${id} and correcciones_chofer is not null returning pedido_id`;
+  if (oc) refrescar(`/interno/pedidos/${oc.pedido_id}`);
+  refrescar("/interno/tablero");
+}

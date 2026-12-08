@@ -40,7 +40,7 @@ async function Contenido({ params }: { params: PageProps<"/interno/mostrador/ret
       <p className="flex justify-between text-[14px] font-bold"><span>TOTAL</span><span>{mx(r.total)}</span></p>
       <p className="mt-6">Firma cajero: ____________________</p>
       <p className="mt-4">Recibe (caja fuerte): ______________</p>
-      <Imprimir />
+      <Imprimir volver="/interno/mostrador" />
     </main>
   );
 }
