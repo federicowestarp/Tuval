@@ -112,7 +112,7 @@ async function Resultados({ searchParams }: { searchParams: PageProps<"/donde">[
             {p.cantidad <= 0 ? <p className="font-semibold text-amber-800">Por ahora no hay en tienda; ya avisamos al equipo para conseguirla.</p>
               : u ? (
                 <>
-                  <p className="text-[18px] font-semibold text-[#E8590C]">{describirUbicacion(u, ubicaciones)}</p>
+                  <p className="text-[18px] font-semibold text-azul">{describirUbicacion(u, ubicaciones)}</p>
                   {i === 0 && <Plano ubicaciones={ubicaciones} resaltar={u} />}
                 </>
               ) : <p className="font-semibold">Hay en tienda. Pregunta en recepción y te la damos.</p>}
