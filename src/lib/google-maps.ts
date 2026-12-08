@@ -119,3 +119,78 @@ export async function detalleLugar(id: string, sesion: string): Promise<Lugar | 
     cp: parte("postal_code"),
   };
 }
+
+/** Busca un lugar por texto (nombre o dirección) y devuelve su punto. Para ubicar bodegas y sucursales. */
+export async function buscarLugar(texto: string): Promise<{ lat: number; lng: number; direccion: string } | null> {
+  const r = await pedir<{ places?: { location?: { latitude: number; longitude: number }; formattedAddress?: string }[] }>(
+    "https://places.googleapis.com/v1/places:searchText",
+    {
+      method: "POST",
+      campos: "places.location,places.formattedAddress",
+      body: JSON.stringify({
+        textQuery: texto.slice(0, 200),
+        languageCode: "es-MX",
+        regionCode: "MX",
+        locationBias: { circle: { center: { latitude: 19.0433, longitude: -98.1981 }, radius: 50000 } },
+      }),
+    },
+    5000,
+  );
+  const p = r?.places?.[0];
+  return p?.location ? { lat: p.location.latitude, lng: p.location.longitude, direccion: p.formattedAddress ?? "" } : null;
+}
+
+/** Coordenadas escritas dentro de una liga de Google Maps (@lat,lng · !3dlat!4dlng · q=lat,lng · ll=lat,lng). */
+function coordenadasEnLiga(u: string): { lat: number; lng: number } | null {
+  const t = decodeURIComponent(u);
+  const m = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) ?? t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) ?? t.match(/[?&](?:q|ll|query|destination|center)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
+  return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
+}
+
+/**
+ * Ubicación a partir de lo que pegue la persona: "lat, lng", la liga larga o corta (maps.app.goo.gl) de Google Maps,
+ * o el nombre/dirección del lugar. Las ligas cortas se siguen hasta la liga larga; si esa no trae coordenadas,
+ * se busca el nombre del lugar en Google.
+ */
+export async function resolverUbicacion(entrada: string): Promise<{ lat: number; lng: number; como: string } | null> {
+  const texto = entrada.trim();
+  if (!texto) return null;
+  const directo = coordenadasEnLiga(texto) ?? (() => {
+    const m = texto.match(/^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/);
+    return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
+  })();
+  if (directo) return { ...directo, como: "coordenadas" };
+
+  const liga = texto.match(/https?:\/\/\S+/)?.[0];
+  if (liga) {
+    let url = liga;
+    try {
+      const host = new URL(url).hostname;
+      if (!/(^|\.)(goo\.gl|google\.[a-z.]+|g\.co)$/.test(host)) return null;
+      for (let i = 0; i < 6; i++) {
+        const c = coordenadasEnLiga(url);
+        if (c) return { ...c, como: "liga de Google Maps" };
+        const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(5000), headers: { "User-Agent": "Mozilla/5.0" } });
+        const siguiente = r.headers.get("location");
+        if (!siguiente) {
+          // Algunas ligas terminan en una página que trae las coordenadas en el HTML.
+          const html = r.ok ? (await r.text()).slice(0, 200_000) : "";
+          const enHtml = coordenadasEnLiga(html.match(/https:\/\/www\.google\.[^"']*maps[^"']*/)?.[0] ?? "") ?? coordenadasEnLiga(html.match(/\[null,null,(-?\d+\.\d+),(-?\d+\.\d+)\]/)?.[0]?.replace(/\[null,null,([^,]+),([^\]]+)\]/, "@$1,$2") ?? "");
+          if (enHtml) return { ...enHtml, como: "liga de Google Maps" };
+          break;
+        }
+        url = new URL(siguiente, url).toString();
+      }
+    } catch { /* se intenta por nombre */ }
+    // La liga larga suele traer el nombre del lugar: /maps/place/<nombre>/ o ?q=<nombre>.
+    const d = decodeURIComponent(url);
+    const nombre = d.match(/\/place\/([^/@?]+)/)?.[1] ?? d.match(/[?&]q=([^&]+)/)?.[1];
+    if (nombre) {
+      const l = await buscarLugar(nombre.replace(/\+/g, " "));
+      if (l) return { lat: l.lat, lng: l.lng, como: `búsqueda en Google: ${l.direccion}` };
+    }
+    return null;
+  }
+  const l = await buscarLugar(texto);
+  return l ? { lat: l.lat, lng: l.lng, como: `búsqueda en Google: ${l.direccion}` } : null;
+}

@@ -9,7 +9,8 @@ import { sugerirReparto } from "@/lib/sugerir-rutas";
 import { Esqueleto } from "@/components/interno/Esqueleto";
 import { campo, clasesBoton, etiqueta } from "@/components/ui";
 import { NavegacionInterna } from "../Navegacion";
-import { armarRuta, guardarParametroRuta, guardarUbicacion, quitarDeRuta, reoptimizar } from "./acciones";
+import { armarRuta, guardarParametroRuta, quitarDeRuta, reoptimizar } from "./acciones";
+import { UbicacionBodega } from "./UbicacionBodega";
 
 const hora = (d: Date | null) => (d ? new Date(d).toLocaleTimeString("es-MX", { timeZone: "America/Mexico_City", hour: "2-digit", minute: "2-digit" }) : "—");
 /** Hora y, si no es el día de la ruta, también el día (p. ej. "mar 17, 02:00 p.m."). */
@@ -86,13 +87,9 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/r
       {sinUbicacion.length > 0 && (
         <section className="rounded-[20px] bg-amber-50 p-4 text-[14px] ring-1 ring-amber-200">
           <p className="font-semibold">Falta la ubicación de: {sinUbicacion.map((a) => a.nombre).join(", ")}</p>
-          <p className="text-secundario">Sin ella la ruta no puede calcular el primer tramo desde la bodega. Pega la liga de Google Maps o “latitud, longitud”.</p>
+          <p className="text-secundario">Sin ella la ruta no puede calcular el primer tramo desde la bodega. Pega la liga de Google Maps (Compartir → Copiar vínculo), “latitud, longitud” o la dirección.</p>
           {sinUbicacion.map((a) => (
-            <form key={a.id} action={guardarUbicacion} className="mt-2 flex gap-2">
-              <input type="hidden" name="almacen" value={a.id} />
-              <input name="ubicacion" placeholder={`Ubicación de ${a.nombre}`} className="h-10 flex-1 rounded-full border border-linea bg-white px-4" />
-              <button className="rounded-full bg-azul px-4 font-semibold text-white">Guardar</button>
-            </form>
+            <UbicacionBodega key={a.id} id={a.id} nombre={a.nombre} />
           ))}
         </section>
       )}

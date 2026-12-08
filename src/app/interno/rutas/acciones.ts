@@ -5,8 +5,8 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { requerirInterno } from "@/lib/equipo";
-import { leerCoordenadas } from "@/lib/planear-ruta";
 import { afinarConGoogle, replanear } from "@/lib/rutas-plan";
+import { resolverUbicacion } from "@/lib/google-maps";
 import { refrescar } from "@/lib/refrescar";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -77,13 +77,20 @@ export async function quitarDeRuta(fd: FormData) {
   refrescar("/interno/chofer");
 }
 
-/** Ubicación de una bodega o sucursal: se pega "lat, lng" o la liga de Google Maps. */
-export async function guardarUbicacion(fd: FormData) {
+export type EstadoUbicacion = { ok?: string; error?: string };
+
+/** Ubicación de una bodega o sucursal: "lat, lng", la liga de Google Maps (larga o corta) o el nombre/dirección. */
+export async function guardarUbicacion(_prev: EstadoUbicacion, fd: FormData): Promise<EstadoUbicacion> {
   await requerirInterno("operador");
-  const id = t(fd, "almacen"), punto = leerCoordenadas(t(fd, "ubicacion"));
-  if (!UUID.test(id) || !punto) return;
-  await sql`update almacenes set lat = ${punto.lat}, lng = ${punto.lng} where id = ${id}`;
+  const id = t(fd, "almacen"), entrada = t(fd, "ubicacion");
+  if (!UUID.test(id)) return { error: "Bodega no válida." };
+  if (!entrada) return { error: "Pega la liga de Google Maps, las coordenadas o la dirección." };
+  const r = await resolverUbicacion(entrada);
+  if (!r) return { error: "No pude leer esa ubicación. En Google Maps abre el lugar, toca Compartir → Copiar vínculo y pégalo aquí; o escribe la dirección completa." };
+  if (!(r.lat > 14 && r.lat < 33 && r.lng > -118 && r.lng < -86)) return { error: "Esa ubicación queda fuera de México. Revisa la liga." };
+  await sql`update almacenes set lat = ${r.lat}, lng = ${r.lng} where id = ${id}`;
   refrescar("/interno/rutas");
+  return { ok: `Guardada (${r.como}).` };
 }
 
 export async function guardarParametroRuta(fd: FormData) {
