@@ -37,6 +37,29 @@ function cargarGoogle(): Promise<ApiGoogle> {
   return cargando;
 }
 
+/**
+ * Estilo de marca para el mapa de Google: fondo piedra, calles blancas, textos en gris y sin negocios ni transporte,
+ * para que lo único que resalte sea el pin de Tuval. (Solo aplica a la vista de mapa; satélite queda igual.)
+ */
+const ESTILO_TUVAL = [
+  { elementType: "geometry", stylers: [{ color: "#f4f2ee" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#6e6e73" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#ffffff" }, { weight: 3 }] },
+  { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
+  { featureType: "poi", stylers: [{ visibility: "off" }] },
+  { featureType: "poi.park", elementType: "geometry", stylers: [{ visibility: "on" }, { color: "#e6eadf" }] },
+  { featureType: "transit", stylers: [{ visibility: "off" }] },
+  { featureType: "road", elementType: "geometry.fill", stylers: [{ color: "#ffffff" }] },
+  { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#e3e1dc" }] },
+  { featureType: "road.arterial", elementType: "labels.text.fill", stylers: [{ color: "#1d1d1f" }] },
+  { featureType: "road.highway", elementType: "geometry.fill", stylers: [{ color: "#ffffff" }] },
+  { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: "#d5d2cb" }] },
+  { featureType: "road.local", elementType: "labels.text.fill", stylers: [{ color: "#6e6e73" }] },
+  { featureType: "administrative.neighborhood", elementType: "labels.text.fill", stylers: [{ color: "#0b2e5c" }] },
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#cfe6ef" }] },
+  { featureType: "water", elementType: "labels.text.fill", stylers: [{ color: "#6e6e73" }] },
+];
+
 /** Pin con el símbolo de Tuval (anillo abierto + punto cian), apoyado en la punta. */
 const PIN = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50" viewBox="0 0 40 50">
   <path d="M20 49c-1.2-6.5-16-17.5-16-29a16 16 0 0 1 32 0c0 11.5-14.8 22.5-16 29z" fill="#0b2e5c" stroke="#fff" stroke-width="2.5"/>
@@ -56,6 +79,7 @@ export async function crearMapaGoogle(el: HTMLElement, inicio: [number, number],
     mapTypeControlOptions: { style: g.maps.MapTypeControlStyle.HORIZONTAL_BAR, position: g.maps.ControlPosition.TOP_LEFT, mapTypeIds: ["roadmap", "hybrid"] },
     clickableIcons: false,
     gestureHandling: "cooperative",
+    styles: ESTILO_TUVAL,
   });
   const icon = { url: PIN, scaledSize: new g.maps.Size(40, 50), anchor: new g.maps.Point(20, 49) };
   let pin: Marcador | null = null;

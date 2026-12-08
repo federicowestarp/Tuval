@@ -108,7 +108,7 @@ export function MapaUbicacion({ lat, lng }: { lat?: number; lng?: number }) {
 
   return (
     <div>
-      <div ref={div} className="mapa-tuval h-64 w-full overflow-hidden rounded-[20px] bg-[#E8F1FB] ring-1 ring-[#C9D6E8]" />
+      <div ref={div} className="mapa-tuval h-72 w-full overflow-hidden rounded-[20px] bg-niebla ring-1 ring-linea" />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <button type="button" onClick={usarMiUbicacion} className="inline-flex h-10 items-center rounded-full bg-niebla px-4 text-[14px] font-semibold text-azul">
           Usar mi ubicación actual
