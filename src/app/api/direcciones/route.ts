@@ -1,4 +1,4 @@
-import { detalleLugar, motivoFalla, sugerirDirecciones, tramosConTrafico } from "@/lib/google-maps";
+import { detalleLugar, motivoFalla, sugerirDirecciones } from "@/lib/google-maps";
 
 /**
  * Autocompletar direcciones (Google Places) sin exponer la clave del servidor.
@@ -24,11 +24,6 @@ export async function GET(req: Request) {
   const sinCache = { headers: { "Cache-Control": "no-store" } };
   if (!/^[A-Za-z0-9-]{8,64}$/.test(sesion)) return Response.json({ error: "sesion" }, { status: 400, ...sinCache });
   if (!permitido(req)) return Response.json({ sugerencias: [] }, { status: 429, ...sinCache });
-  // Diagnóstico temporal: ¿la misma clave sí funciona con rutas? (dos puntos fijos en Puebla, sin datos de nadie)
-  if (url.searchParams.get("prueba") === "rutas") {
-    const t = await tramosConTrafico([{ lat: 19.0433, lng: -98.1981 }, { lat: 19.0622, lng: -98.2232 }], new Date());
-    return Response.json({ rutas: t ? "ok" : motivoFalla() }, sinCache);
-  }
   const id = url.searchParams.get("id");
   if (id) return Response.json({ lugar: await detalleLugar(id, sesion) }, sinCache);
   const q = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
