@@ -7,7 +7,7 @@ import { TarjetaProducto } from "@/components/tienda/TarjetaProducto";
 import { BotonBuscarlo } from "@/components/carrito/BotonBuscarlo";
 import { IconoCategoria } from "@/components/IconoCategoria";
 import { CATEGORIAS, esCategoria } from "@/lib/categorias";
-import { buscarProductos } from "@/lib/catalogo";
+import { buscarProductos, POR_PAGINA } from "@/lib/catalogo";
 
 type SP = PageProps<"/tienda">["searchParams"];
 
@@ -36,7 +36,8 @@ export default function Tienda(props: PageProps<"/tienda">) {
 
 async function leer(searchParams: SP) {
   const sp = await searchParams;
-  return { q: typeof sp.q === "string" ? sp.q : "", cat: esCategoria(sp.cat) ? sp.cat : undefined };
+  const pagina = Math.min(500, Math.max(1, Number(typeof sp.pagina === "string" ? sp.pagina : 1) || 1));
+  return { q: typeof sp.q === "string" ? sp.q : "", cat: esCategoria(sp.cat) ? sp.cat : undefined, pagina };
 }
 
 async function BuscadorConParametros({ searchParams }: { searchParams: SP }) {
@@ -53,14 +54,18 @@ function Esqueleto() {
 }
 
 async function Resultados({ searchParams }: { searchParams: SP }) {
-  const { q, cat } = await leer(searchParams);
-  const productos = await buscarProductos(q, cat);
-  const liga = (c?: string) => {
+  const { q, cat, pagina } = await leer(searchParams);
+  const { productos, total } = await buscarProductos(q, cat, pagina);
+  const liga = (c?: string, pag?: number) => {
     const p = new URLSearchParams();
     if (q) p.set("q", q);
     if (c) p.set("cat", c);
+    if (pag && pag > 1) p.set("pagina", String(pag));
     return p.size ? `/tienda?${p}` : "/tienda";
   };
+  const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+  const desde = (pagina - 1) * POR_PAGINA + 1, hasta = desde + productos.length - 1;
+  const fmt = (n: number) => n.toLocaleString("es-MX");
 
   return (
     <>
@@ -82,12 +87,21 @@ async function Resultados({ searchParams }: { searchParams: SP }) {
 
       {productos.length > 0 ? (
         <>
-          <p className="mt-4 text-[13px] text-secundario">{productos.length} producto{productos.length === 1 ? "" : "s"}</p>
+          <p className="mt-4 text-[13px] text-secundario">
+            {total > productos.length ? `${fmt(desde)}–${fmt(hasta)} de ${fmt(total)} productos` : `${fmt(total)} producto${total === 1 ? "" : "s"}`}
+          </p>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {productos.map((p) => (
               <TarjetaProducto key={p.id} id={p.id} sku={p.sku} nombre={p.nombre} unidad={p.unidad} categoria={p.categoria_id} atributos={p.atributos} precio={p.precio} imagen={p.imagen_url} />
             ))}
           </div>
+          {paginas > 1 && (
+            <nav className="mt-8 flex items-center justify-center gap-3" aria-label="Páginas">
+              {pagina > 1 && <Link href={liga(cat, pagina - 1)} className="inline-flex h-11 items-center rounded-full px-5 text-[15px] font-semibold text-azul ring-1 ring-linea">‹ Anterior</Link>}
+              <span className="text-[14px] text-secundario tabular-nums">Página {pagina} de {paginas}</span>
+              {pagina < paginas && <Link href={liga(cat, pagina + 1)} className="inline-flex h-11 items-center rounded-full bg-azul px-5 text-[15px] font-semibold text-white">Ver más ›</Link>}
+            </nav>
+          )}
           <div className="my-12 rounded-[20px] bg-niebla p-6 text-center">
             <p className="font-semibold">¿No encuentras algo?</p>
             <p className="mt-1 text-[15px] text-secundario">Pídelo igual. Lo conseguimos con nuestros proveedores.</p>

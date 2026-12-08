@@ -14,24 +14,31 @@ export type Producto = {
 
 const escaparLike = (t: string) => t.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-/** Búsqueda por nombre, SKU o atributo, sin importar acentos ni mayúsculas. */
-export async function buscarProductos(q: string, categoria?: Categoria): Promise<Producto[]> {
+export const POR_PAGINA = 48;
+
+/**
+ * Búsqueda por nombre, SKU o atributo, sin importar acentos ni mayúsculas, por páginas.
+ * Primero lo que tiene precio y foto (lo que se puede comprar ya), luego por nombre. Devuelve también el total.
+ */
+export async function buscarProductos(q: string, categoria?: Categoria, pagina = 1): Promise<{ productos: Producto[]; total: number }> {
   const terminos = q.trim().split(/\s+/).filter(Boolean).slice(0, 8);
   const filtroTexto = terminos.reduce(
     (acc, t) =>
       sql`${acc} and unaccent(lower(p.nombre || ' ' || p.sku || ' ' || p.atributos::text)) like unaccent(lower(${"%" + escaparLike(t) + "%"}))`,
     sql`true`,
   );
-  return sql<Producto[]>`
-    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio
+  const desde = (Math.max(1, Math.floor(pagina)) - 1) * POR_PAGINA;
+  const filas = await sql<(Producto & { total: number })[]>`
+    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio, count(*) over ()::int total
     from productos p
     left join precios pr on pr.producto_id = p.id
       and pr.lista_id = (select id from listas_precio where nombre = 'Público')
     where p.activo
       and ${categoria ? sql`p.categoria_id = ${categoria}` : sql`true`}
       and ${filtroTexto}
-    order by p.nombre
-    limit 60`;
+    order by (pr.precio is null), (p.imagen_url is null), p.nombre, p.id
+    limit ${POR_PAGINA} offset ${desde}`;
+  return { productos: filas, total: filas[0]?.total ?? 0 };
 }
 
 export async function productosPorId(ids: string[]): Promise<Producto[]> {
