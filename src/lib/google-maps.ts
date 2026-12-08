@@ -25,7 +25,7 @@ async function pedir<T>(url: string, init: RequestInit & { campos?: string }, ms
       const cuerpo = await r.text();
       console.error("google-maps", url.split("?")[0], r.status, cuerpo.slice(0, 300));
       let razon = "";
-      try { const j = JSON.parse(cuerpo); razon = [j.error?.status, j.error?.details?.find((d: { reason?: string }) => d.reason)?.reason].filter(Boolean).join(":"); } catch { /* no JSON */ }
+      try { const j = JSON.parse(cuerpo); razon = [j.error?.status, j.error?.details?.find((d: { reason?: string }) => d.reason)?.reason, String(j.error?.message ?? "").replace(/AIza[\w-]+/g, "…").slice(0, 160)].filter(Boolean).join(":"); } catch { /* no JSON */ }
       ultimoMotivo = `http_${r.status}${razon ? `:${razon}` : ""}`;
       return null;
     }
