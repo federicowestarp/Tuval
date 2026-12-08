@@ -147,14 +147,27 @@ function coordenadasEnLiga(u: string): { lat: number; lng: number } | null {
   return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
 }
 
+/** Punto en el HTML de una página de Google Maps (centro del mapa en APP_INITIALIZATION_STATE o coordenadas sueltas). */
+function coordenadasEnHtml(html: string): { lat: number; lng: number } | null {
+  const ini = html.match(/APP_INITIALIZATION_STATE=\[\[\[(-?\d+(?:\.\d+)?),(-?\d+\.\d+),(-?\d+\.\d+)\]/);
+  if (ini) return { lat: Number(ini[3]), lng: Number(ini[2]) };
+  const meta = html.match(/<meta[^>]+content="[^"]*?(-?\d{1,2}\.\d{4,}),\s*(-?\d{1,3}\.\d{4,})/);
+  if (meta) return { lat: Number(meta[1]), lng: Number(meta[2]) };
+  return coordenadasEnLiga(html.match(/https:\/\/(?:www\.)?google\.[^"'\s]*\/maps[^"'\s]*/)?.[0] ?? "");
+}
+
+const NAVEGADOR = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+
+export type UbicacionLeida = { lat: number; lng: number; como: string } | { error: string };
+
 /**
  * Ubicación a partir de lo que pegue la persona: "lat, lng", la liga larga o corta (maps.app.goo.gl) de Google Maps,
  * o el nombre/dirección del lugar. Las ligas cortas se siguen hasta la liga larga; si esa no trae coordenadas,
- * se busca el nombre del lugar en Google.
+ * se buscan en la página o se busca el nombre del lugar en Google. Si falla, dice a dónde llevó la liga.
  */
-export async function resolverUbicacion(entrada: string): Promise<{ lat: number; lng: number; como: string } | null> {
+export async function resolverUbicacion(entrada: string): Promise<UbicacionLeida> {
   const texto = entrada.trim();
-  if (!texto) return null;
+  if (!texto) return { error: "vacío" };
   const directo = coordenadasEnLiga(texto) ?? (() => {
     const m = texto.match(/^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/);
     return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
@@ -162,35 +175,39 @@ export async function resolverUbicacion(entrada: string): Promise<{ lat: number;
   if (directo) return { ...directo, como: "coordenadas" };
 
   const liga = texto.match(/https?:\/\/\S+/)?.[0];
-  if (liga) {
-    let url = liga;
-    try {
-      const host = new URL(url).hostname;
-      if (!/(^|\.)(goo\.gl|google\.[a-z.]+|g\.co)$/.test(host)) return null;
-      for (let i = 0; i < 6; i++) {
-        const c = coordenadasEnLiga(url);
-        if (c) return { ...c, como: "liga de Google Maps" };
-        const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(5000), headers: { "User-Agent": "Mozilla/5.0" } });
-        const siguiente = r.headers.get("location");
-        if (!siguiente) {
-          // Algunas ligas terminan en una página que trae las coordenadas en el HTML.
-          const html = r.ok ? (await r.text()).slice(0, 200_000) : "";
-          const enHtml = coordenadasEnLiga(html.match(/https:\/\/www\.google\.[^"']*maps[^"']*/)?.[0] ?? "") ?? coordenadasEnLiga(html.match(/\[null,null,(-?\d+\.\d+),(-?\d+\.\d+)\]/)?.[0]?.replace(/\[null,null,([^,]+),([^\]]+)\]/, "@$1,$2") ?? "");
-          if (enHtml) return { ...enHtml, como: "liga de Google Maps" };
-          break;
-        }
-        url = new URL(siguiente, url).toString();
-      }
-    } catch { /* se intenta por nombre */ }
-    // La liga larga suele traer el nombre del lugar: /maps/place/<nombre>/ o ?q=<nombre>.
-    const d = decodeURIComponent(url);
-    const nombre = d.match(/\/place\/([^/@?]+)/)?.[1] ?? d.match(/[?&]q=([^&]+)/)?.[1];
-    if (nombre) {
-      const l = await buscarLugar(nombre.replace(/\+/g, " "));
-      if (l) return { lat: l.lat, lng: l.lng, como: `búsqueda en Google: ${l.direccion}` };
-    }
-    return null;
+  if (!liga) {
+    const l = await buscarLugar(texto);
+    return l ? { lat: l.lat, lng: l.lng, como: `búsqueda en Google: ${l.direccion}` } : { error: "Google no encontró ese lugar" };
   }
-  const l = await buscarLugar(texto);
-  return l ? { lat: l.lat, lng: l.lng, como: `búsqueda en Google: ${l.direccion}` } : null;
+  let url = liga;
+  let rastro = "";
+  try {
+    if (!/(^|\.)(goo\.gl|google\.[a-z.]+|g\.co)$/.test(new URL(url).hostname)) return { error: "no es una liga de Google Maps" };
+    for (let i = 0; i < 8; i++) {
+      const c = coordenadasEnLiga(url);
+      if (c) return { ...c, como: "liga de Google Maps" };
+      const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(6000), headers: { "User-Agent": NAVEGADOR, "Accept-Language": "es-MX,es;q=0.9" }, cache: "no-store" });
+      const u = new URL(url);
+      rastro = `${r.status} ${u.hostname}${u.pathname.slice(0, 60)}${u.search ? "?" + [...u.searchParams.keys()].slice(0, 6).join(",") : ""}`;
+      const siguiente = r.headers.get("location");
+      if (siguiente) { url = new URL(siguiente, url).toString(); continue; }
+      const html = r.ok ? (await r.text()).slice(0, 400_000) : "";
+      const enHtml = coordenadasEnHtml(html);
+      if (enHtml) return { ...enHtml, como: "liga de Google Maps" };
+      // Redirección escrita en la página (meta refresh o JS).
+      const salto = html.match(/http-equiv="refresh"[^>]*url=([^"'>]+)/i)?.[1] ?? html.match(/location\.(?:replace|href)\s*=?\s*\(?["']([^"']+maps[^"']*)["']/)?.[1];
+      if (salto && i < 7) { url = new URL(salto.replace(/&amp;/g, "&"), url).toString(); continue; }
+      break;
+    }
+  } catch (e) {
+    rastro = `${rastro} · ${(e as Error).name}`;
+  }
+  // La liga larga suele traer el nombre del lugar: /maps/place/<nombre>/ o ?q=<nombre>.
+  const d = decodeURIComponent(url);
+  const nombre = d.match(/\/place\/([^/@?]+)/)?.[1] ?? d.match(/[?&](?:q|query)=([^&]+)/)?.[1];
+  if (nombre) {
+    const l = await buscarLugar(nombre.replace(/\+/g, " "));
+    if (l) return { lat: l.lat, lng: l.lng, como: `búsqueda en Google: ${l.direccion}` };
+  }
+  return { error: `la liga llevó a ${rastro || "ningún lado"}` };
 }

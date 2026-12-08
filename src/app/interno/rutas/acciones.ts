@@ -86,7 +86,7 @@ export async function guardarUbicacion(_prev: EstadoUbicacion, fd: FormData): Pr
   if (!UUID.test(id)) return { error: "Bodega no válida." };
   if (!entrada) return { error: "Pega la liga de Google Maps, las coordenadas o la dirección." };
   const r = await resolverUbicacion(entrada);
-  if (!r) return { error: "No pude leer esa ubicación. En Google Maps abre el lugar, toca Compartir → Copiar vínculo y pégalo aquí; o escribe la dirección completa." };
+  if ("error" in r) return { error: `No pude leer esa ubicación (${r.error}). Prueba escribir la dirección completa o el nombre del lugar, o pega "latitud, longitud".` };
   if (!(r.lat > 14 && r.lat < 33 && r.lng > -118 && r.lng < -86)) return { error: "Esa ubicación queda fuera de México. Revisa la liga." };
   await sql`update almacenes set lat = ${r.lat}, lng = ${r.lng} where id = ${id}`;
   refrescar("/interno/rutas");
