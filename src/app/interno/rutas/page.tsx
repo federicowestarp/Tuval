@@ -55,7 +55,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/r
     sql<{ id: string; nombre: string; lat: number | null; lng: number | null }[]>`
       select id, nombre, lat, lng from almacenes where activo and tipo in ('proveedor', 'sucursal', 'cedis') and nombre not ilike '%prueba%' order by tipo, nombre`,
     sql<{ id: string; chofer: string; vehiculo: string | null; origen: string | null; salida: Date | null; km: number | null; minutos: number | null; fuente: string }[]>`
-      select r.id, u.nombre chofer, v.nombre vehiculo, a.nombre origen, r.salida_planeada salida, r.km_estimados::float km, r.minutos_estimados minutos, r.tiempos_fuente fuente
+      select r.id, u.nombre chofer, v.nombre vehiculo, a.nombre origen, r.salida_planeada salida, r.km_estimados::float km, r.minutos_estimados minutos, to_jsonb(r)->>'tiempos_fuente' fuente
       from rutas r join usuarios_internos u on u.id = r.chofer_id left join vehiculos v on v.id = r.vehiculo_id left join almacenes a on a.id = r.origen_almacen_id
       where r.fecha = ${fecha} and exists (select 1 from entregas e where e.ruta_id = r.id) order by u.nombre`,
     sql<{ clave: string; valor: number; descripcion: string; supuesto: boolean }[]>`select clave, valor::float valor, descripcion, supuesto from parametros_operacion order by clave`,

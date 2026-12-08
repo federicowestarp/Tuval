@@ -38,7 +38,17 @@ export async function replanear(tx: Tx, rutaId: string) {
     const lim = paradas.find((y) => y.entrega === x.id)?.limite ?? null;
     await tx`update entregas set orden_en_ruta = ${x.orden}, eta = ${x.eta}, km_tramo = ${x.kmTramo}, hora_limite = ${lim} where id = ${x.id}`;
   }
-  await tx`update rutas set km_estimados = ${plan.km}, minutos_estimados = ${plan.minutos + p.minutos_recoleccion}, planeada_en = now(), tiempos_fuente = 'estimado' where id = ${rutaId}`;
+  await tx`update rutas set km_estimados = ${plan.km}, minutos_estimados = ${plan.minutos + p.minutos_recoleccion}, planeada_en = now() where id = ${rutaId}`;
+  await marcarFuente(tx, rutaId, "estimado");
+}
+
+/** Guarda de dónde salen los tiempos. Tolera que la columna aún no exista (migración 0035 pendiente). */
+async function marcarFuente(tx: Tx, rutaId: string, fuente: "google" | "estimado") {
+  try {
+    // Dentro de una transacción va en un savepoint para que, si falla, no tumbe el resto del plan.
+    if ("savepoint" in tx) await tx.savepoint((sp) => sp`update rutas set tiempos_fuente = ${fuente} where id = ${rutaId}`);
+    else await tx`update rutas set tiempos_fuente = ${fuente} where id = ${rutaId}`;
+  } catch { /* columna pendiente: no es crítico */ }
 }
 
 /**
@@ -73,7 +83,8 @@ export async function afinarConGoogle(rutaId: string): Promise<boolean> {
     t += p.minutos_parada * 60_000;
   }
   const minutos = Math.round((t - salida.getTime()) / 60_000) + p.minutos_recoleccion;
-  await sql`update rutas set km_estimados = ${Math.round(metros / 100) / 10}, minutos_estimados = ${minutos}, tiempos_fuente = 'google' where id = ${rutaId}`;
+  await sql`update rutas set km_estimados = ${Math.round(metros / 100) / 10}, minutos_estimados = ${minutos} where id = ${rutaId}`;
+  await marcarFuente(sql, rutaId, "google");
   return true;
 }
 
