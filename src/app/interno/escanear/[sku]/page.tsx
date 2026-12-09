@@ -52,8 +52,8 @@ async function Contenido({ params }: { params: PageProps<"/interno/escanear/[sku
   const ubic = ubicaciones.find((u) => u.id === aqui?.ubicacion_id) ?? null;
   const [proveedores, surtidores] = await Promise.all([
     sql<{ id: string; nombre: string }[]>`select id, nombre from proveedores order by (nombre = 'Emmsa') desc, nombre`,
-    sql<{ proveedor_id: string; preferencia: number; nombre: string; costo: number | null; sku_proveedor: string | null }[]>`
-      select x.proveedor_id, x.preferencia, pv.nombre, x.costo::float costo, x.sku_proveedor
+    sql<{ proveedor_id: string; preferencia: number; nombre: string; costo: number | null; sku_proveedor: string | null; cmp: number | null; vigente: string | null }[]>`
+      select x.proveedor_id, x.preferencia, pv.nombre, x.costo::float costo, x.sku_proveedor, x.cmp::float cmp, to_char(x.vigente_desde, 'DD/MM/YYYY') vigente
       from productos_proveedor x join proveedores pv on pv.id = x.proveedor_id where x.producto_id = ${p.id} and x.preferencia is not null order by x.preferencia`,
   ]);
   const principal = surtidores.find((x) => x.preferencia === 1);
@@ -123,7 +123,7 @@ async function Contenido({ params }: { params: PageProps<"/interno/escanear/[sku
               <option value="">Ninguno</option>{proveedores.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
             </select></label>
         </div>
-        {(principal || alterno) && <p className="text-[12px] text-secundario">{[principal, alterno].filter(Boolean).map((x) => `${x!.nombre}${x!.costo ? ` · último costo $${x!.costo.toFixed(2)}` : ""}${x!.sku_proveedor ? ` · cód. ${x!.sku_proveedor}` : ""}`).join("  ·  ")}</p>}
+        {(principal || alterno) && <p className="text-[12px] text-secundario">{[principal, alterno].filter(Boolean).map((x) => `${x!.nombre}${x!.costo ? ` · último costo $${x!.costo.toFixed(2)}` : ""}${x!.sku_proveedor ? ` · cód. ${x!.sku_proveedor}` : ""}${x!.cmp ? ` · mínimo de pedido ${x!.cmp}` : ""}${x!.vigente ? ` · lista del ${x!.vigente}` : ""}`).join("  ·  ")}</p>}
         <button className="rounded-full border border-azul px-4 py-1.5 text-[14px] font-semibold text-azul">Guardar</button>
       </form>
       <p className="rounded-xl bg-niebla p-3 text-[13px] text-secundario">No hay inventario físico abierto con este producto. Cuando se abra uno, este mismo QR te lleva directo a contarlo.</p>

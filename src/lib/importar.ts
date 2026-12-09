@@ -20,6 +20,12 @@ export type ProductoImportado = {
   skuProveedor: string | null;
   /** Sistema de instalación (PPR, Gas PE-AL-PE…): une tubo, conexiones y su herramienta. */
   sistema: string | null;
+  /** Cantidad mínima de pedido al proveedor (CMP) y fecha desde la que vale su costo. */
+  cmp: number | null;
+  vigencia: string | null;
+  /** Nombre del archivo de foto (se sube junto con el CSV) y del logo de la marca. */
+  imagen: string | null;
+  marcaLogo: string | null;
   atributos: Record<string, string>;
 };
 
@@ -82,6 +88,13 @@ export function normalizarRenglon(r: Record<string, string>): ProductoImportado 
   const atributos: Record<string, string> = {};
   if (marca) atributos.Marca = marca;
   if (modelo) atributos.Modelo = modelo;
+  // Atributos extra en JSON (medida, extremos, tramo, color…), como los que genera el lector de la lista de Emmsa.
+  try {
+    const extra = JSON.parse(g("atributos") || "{}");
+    if (extra && typeof extra === "object") for (const [k, v] of Object.entries(extra)) if (typeof v === "string" && v) atributos[k] = v.slice(0, 120);
+  } catch { /* columna sin JSON válido: se ignora */ }
+  const archivo = (v: string) => (/^[\w.-]{1,120}\.(png|jpe?g|webp)$/i.test(v) ? v : null);
+  const vig = g("vigencia", "vigente_desde");
   const precio = num(g("precio", "price", "precio_venta"));
   return {
     sku: sku || `SIN-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
@@ -97,6 +110,10 @@ export function normalizarRenglon(r: Record<string, string>): ProductoImportado 
     satUnidad: /^[A-Z0-9]{2,3}$/.test(g("sat_unidad", "sat_unit_code")) ? g("sat_unidad", "sat_unit_code") : null,
     skuProveedor: g("sku_proveedor", "clave_proveedor", "codigo_proveedor").trim().slice(0, 60) || null,
     sistema: sistemaDe(g("sistema", "linea")),
+    cmp: num(g("cmp", "minimo", "cantidad_minima")),
+    vigencia: /^\d{4}-\d{2}-\d{2}$/.test(vig) ? vig : null,
+    imagen: archivo(g("imagen", "foto")),
+    marcaLogo: archivo(g("marca_logo", "logo")),
     atributos,
   };
 }

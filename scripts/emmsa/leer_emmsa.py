@@ -1,0 +1,267 @@
+"""
+Lector de la lista de precios de EMMSA (PDF) -> CSV para el importador de Tuval + fotos y logos.
+Uso: python3 -I leer_emmsa.py salida/ parte1.pdf [parte2.pdf ...]
+Cada recuadro del PDF es una familia: título, atributos (extremos, tramo, color), tabla CÓDIGO/MEDIDA/PRECIO[/MT]/CMP,
+foto y logo de marca. La foto se comparte entre todas las medidas de la familia.
+"""
+import csv, hashlib, io, json, os, re, sys
+import pdfplumber
+
+salida = sys.argv[1]
+pdfs = sys.argv[2:]
+os.makedirs(os.path.join(salida, "fotos"), exist_ok=True)
+os.makedirs(os.path.join(salida, "logos"), exist_ok=True)
+
+MARCAS_TITULO = ["CRESCO", "WESTLAKE", "SPEARS", "NIBCO", "VIKING", "RELIABLE", "GUARDIAN", "REED", "TRUPER", "CORONA",
+                 "RAIN BIRD", "HUNTER", "TORO", "WELD-ON", "OATEY", "E-Z WELD", "IUSA", "NACOBRE", "COFLEX", "URREA",
+                 "RUGO", "FOSET", "TUBOPLUS", "ROTOPLAS", "DURMAN", "AMANCO", "WAVIN", "CHARLOTTE", "HAYWARD", "NETAFIM"]
+SECCION_CATEGORIA = [("TUBER", "tuberia"), ("CONEXI", "conexiones"), ("VÁLVUL", "valvulas"), ("VALVUL", "valvulas"),
+                     ("HERRAMIENT", "herramienta"), ("BOMBA", "equipos"), ("FILTRO", "equipos"), ("CONDUIT", "electrico")]
+
+def lineas(words):
+    """Agrupa palabras en renglones (misma altura ±2.5 pt)."""
+    out = []
+    for w in sorted(words, key=lambda w: (round(w["top"]), w["x0"])):
+        if out and abs(out[-1]["top"] - w["top"]) <= 2.5:
+            out[-1]["ws"].append(w)
+        else:
+            out.append({"top": w["top"], "ws": [w]})
+    for l in out:
+        l["ws"].sort(key=lambda w: w["x0"])
+        l["texto"] = " ".join(w["text"] for w in l["ws"]).strip()
+        l["negrita"] = all("Bold" in w["fontname"] for w in l["ws"])
+        l["tam"] = max(w["size"] for w in l["ws"])
+    return out
+
+def es_titulo(l):
+    t = l["texto"]
+    return l["negrita"] and l["tam"] >= 9.5 and "CÓDIGO" not in t and not t.startswith("NOTA") and len(t) > 2 \
+        and not re.fullmatch(r"[\d.,\s]+", t) and "Volver" not in t
+
+def limpiar_titulo(t):
+    t = re.sub(r"^Continuaci[oó]n\.*\s*", "", t, flags=re.I).strip()
+    return re.sub(r"\s+", " ", t)
+
+def marca_de_titulo(t):
+    m = re.search(r"\s-\s*([A-Z0-9ÁÉÍÓÚÑ .&-]+)$", t)
+    if m:
+        cand = m.group(1).strip()
+        for b in MARCAS_TITULO:
+            if b in cand:
+                return b.title() if b not in ("REED",) else "Reed"
+        return cand.title()
+    return None
+
+# Algunas celdas (primer renglón de ciertas tablas) usan una tipografía con otro mapa de caracteres.
+# Equivalencias vistas en el PDF; lo que no esté aquí se marca para revisar.
+# Verificadas contra la imagen del PDF (401-003 = ⅜", 402-071 = ½"x½"x⅛", 439-052 = ⅜"x¼", 439-099 = ¾"x⅜").
+CIDS = {"242": "½", "243": "¼", "244": "¾", "489": "⅛", "490": "⅜", "91": "x"}
+def arreglar_medida(m):
+    if "(cid:" not in m:
+        return m, False
+    # En esa tipografía el carácter "⅛" es la marca de pulgadas: se cambia antes de traducir las fracciones.
+    t = re.sub(r"\(cid:(\d+)\)", lambda x: CIDS.get(x.group(1), "\0"), m.replace("⅛", '"'))
+    return t.replace("\0", "?"), "?" in t.replace("\0", "?") or "\0" in t
+
+def parsear_precio(s):
+    s = s.replace("$", "").replace(",", "").strip()
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+def clave_imagen(im):
+    try:
+        return hashlib.sha1(im["stream"].get_rawdata()).hexdigest()[:12]
+    except Exception:
+        return None
+
+def guardar_imagen(pagina, im, carpeta, prefijo):
+    """Recorta la imagen de la página renderizada (respeta transparencias y colores) y la guarda como PNG.
+    El nombre sale del contenido original en el PDF: la misma foto reutilizada da el mismo archivo."""
+    x0, top, x1, bot = max(0, im["x0"]), max(0, im["top"]), min(pagina.width, im["x1"]), min(pagina.height, im["bottom"])
+    if x1 - x0 < 4 or bot - top < 4:
+        return None
+    rec = pagina.crop((x0, top, x1, bot)).to_image(resolution=200)
+    buf = io.BytesIO()
+    rec.original.convert("RGB").save(buf, format="PNG", optimize=True)
+    datos = buf.getvalue()
+    h = clave_imagen(im) or hashlib.sha1(datos).hexdigest()[:12]
+    nombre = f"{prefijo}-{h}.png"
+    ruta = os.path.join(salida, carpeta, nombre)
+    if not os.path.exists(ruta):
+        with open(ruta, "wb") as f:
+            f.write(datos)
+    return nombre
+
+RUTA_MARCAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "marcas_logos.json")
+MARCAS_LOGO = json.load(open(RUTA_MARCAS)) if os.path.exists(RUTA_MARCAS) else {}
+
+ACRONIMOS = {"PVC", "CPVC", "PP", "PPR", "PEAD", "HDPE", "PEX", "CEM", "RH", "RM", "ESP", "IPS", "LD", "QTA", "EPDM", "PSI", "DWV", "CTS",
+             "NPT", "SCI", "UL", "FM", "ABS", "CED", "C40", "C80", "C900", "BUNA-N", "FT", "MT", "AC", "TQ"}
+def bonito(t):
+    """'TEE REDUCIDA (CEMxCEMxRH)' -> 'Tee reducida (CEMxCEMxRH)'; respeta siglas y medidas."""
+    out = []
+    for i, w in enumerate(t.split()):
+        limpio = re.sub(r"[^\wÁÉÍÓÚÑáéíóúñ-]", "", w).upper()
+        if limpio in ACRONIMOS or re.search(r"\d", w) or re.search(r"[a-z]x[A-Z]|[A-Z]x[A-Z]", w) or w.startswith("("):
+            out.append(w)
+        else:
+            out.append(w.lower())
+    r = " ".join(out)
+    return r[:1].upper() + r[1:]
+
+productos, avisos = [], []
+cmp_fabricacion = {}
+vigencia = None
+
+for ruta_pdf in pdfs:
+    pdf = pdfplumber.open(ruta_pdf)
+    for np_, pg in enumerate(pdf.pages, start=1):
+        words = pg.extract_words(extra_attrs=["size", "fontname"], keep_blank_chars=False)
+        texto_pag = " ".join(w["text"] for w in words)
+        mv = re.search(r"Vigente:\s*(\d{1,2})\s+de\s+([a-zé]+)\s+del?\s+(\d{4})", texto_pag, re.I)
+        if mv and not vigencia:
+            meses = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"]
+            if mv.group(2).lower() in meses:
+                vigencia = f"{mv.group(3)}-{meses.index(mv.group(2).lower())+1:02d}-{int(mv.group(1)):02d}"
+        # Encabezado de página: sección grande (p. ej. "CONEXIÓN PVC C40") arriba a la derecha.
+        cab = [w for w in words if w["top"] < 60 and w["size"] >= 16]
+        seccion = " ".join(w["text"] for w in sorted(cab, key=lambda w: w["x0"])).strip()
+        if not seccion or "CÓDIGO" not in texto_pag and "Código" not in texto_pag:
+            continue
+        cat_pag = next((c for k, c in SECCION_CATEGORIA if seccion.upper().startswith(k)), None)
+        material = re.sub(r"^(TUBER[IÍ]A|CONEXI[OÓ]N(ES)?|V[AÁ]LVULAS?)\s+", "", seccion, flags=re.I).strip()
+        mitad = pg.width / 2
+        for lado in (0, 1):
+            ws = [w for w in words if w["top"] > 82 and ((w["x0"] < mitad) if lado == 0 else (w["x0"] >= mitad))]
+            ls = lineas(ws)
+            imgs = [im for im in pg.images if ((im["x0"] + im["x1"]) / 2 < mitad) == (lado == 0) and im["top"] > 82]
+            bloques, actual = [], None
+            for i, l in enumerate(ls):
+                t = l["texto"]
+                if es_titulo(l) and actual is not None and actual["cols"] is None and not actual["attrs"] and l["top"] - actual["top"] < 16:
+                    actual["titulo"] = limpiar_titulo(actual["titulo"] + " " + t)  # título en dos renglones
+                    continue
+                if es_titulo(l):
+                    actual = {"titulo": limpiar_titulo(t), "top": l["top"], "attrs": [], "cols": None, "filas": [], "fin": None}
+                    bloques.append(actual)
+                    continue
+                if actual is None:
+                    continue
+                if "CÓDIGO" in t and ("MEDIDA" in t or "PRECIO" in t):
+                    cols = {}
+                    for w in l["ws"]:
+                        k = w["text"].upper()
+                        if k.startswith("CÓDIGO"): cols["codigo"] = w
+                        elif k.startswith("MEDIDA"): cols["medida"] = w
+                        elif k.startswith("PRECIO"): cols["precio"] = w; actual["por_metro"] = "/MT" in k or "MT" in k
+                        elif k.startswith("CMP"): cols["cmp"] = w
+                        elif k.startswith("DESCRIP"): cols["descripcion"] = w
+                    actual["cols"] = cols
+                    continue
+                if actual["cols"] is None:
+                    if not l["negrita"] or l["tam"] < 9.5:
+                        actual["attrs"].append(t)
+                    continue
+                cols = actual["cols"]
+                centros = {k: (w["x0"] + w["x1"]) / 2 for k, w in cols.items()}
+                celdas = {k: [] for k in cols}
+                for w in l["ws"]:
+                    if w["text"] == "*":
+                        continue
+                    cx = (w["x0"] + w["x1"]) / 2
+                    # Precio y CMP se alinean a la derecha: se asigna por cercanía al centro de su encabezado.
+                    k = min(centros, key=lambda k: abs(centros[k] - cx))
+                    celdas[k].append(w["text"])
+                cod = " ".join(celdas.get("codigo", [])).strip()
+                pre = parsear_precio("".join(celdas.get("precio", [])))
+                if not cod or pre is None or not re.match(r"^[A-Z0-9][A-Z0-9./-]{2,}$", cod, re.I) \
+                        or not (re.search(r"[A-Z-]", cod, re.I) or len(cod) >= 5):
+                    continue
+                med, dudosa = arreglar_medida(" ".join(celdas.get("medida", [])).strip())
+                cmp_ = "".join(celdas.get("cmp", [])).strip()
+                desc = " ".join(celdas.get("descripcion", [])).strip()
+                actual["filas"].append({"codigo": cod, "medida": med, "precio": pre, "cmp": cmp_ if re.fullmatch(r"[\d.,]+", cmp_) else "", "desc": desc, "top": l["top"], "revisar": dudosa})
+            # Tabla de "Pedido mínimo de fabricación" (Código / Cantidad mínima): CMP por código.
+            for i, l in enumerate(ls):
+                if re.search(r"^C[óo]digo\b", l["texto"]) and "Cantidad" in " ".join(x["texto"] for x in ls[max(0,i-1):i+2]):
+                    for l2 in ls[i+1:i+15]:
+                        m = re.match(r"^([0-9A-Z-]{5,})\s+([\d.,]+)$", l2["texto"])
+                        if m: cmp_fabricacion[m.group(1)] = m.group(2).replace(".", "").replace(",", "")
+            # Fotos y logos por bloque (por altura).
+            for j, b in enumerate(bloques):
+                fin = bloques[j + 1]["top"] if j + 1 < len(bloques) else pg.height
+                b["fin"] = fin
+                propias = [im for im in imgs if b["top"] - 5 <= (im["top"] + im["bottom"]) / 2 < fin]
+                logos = [im for im in propias if (im["x1"] - im["x0"]) / max(1, im["bottom"] - im["top"]) > 2.2 and im["bottom"] - im["top"] < 30]
+                fotos = [im for im in propias if im not in logos and (im["x1"] - im["x0"]) > 25 and (im["bottom"] - im["top"]) > 25]
+                foto = max(fotos, key=lambda im: (im["x1"] - im["x0"]) * (im["bottom"] - im["top"]), default=None)
+                b["foto"] = guardar_imagen(pg, foto, "fotos", "emmsa") if foto else None
+                b["logo"] = guardar_imagen(pg, logos[-1], "logos", "logo") if logos else None
+                b["logo_clave"] = clave_imagen(logos[-1]) if logos else None
+            if os.environ.get("DEPURAR"):
+                print(np_, lado, [(b["titulo"], len(b["filas"]), bool(b["cols"])) for b in bloques], file=sys.stderr)
+            for b in bloques:
+                if not b["filas"]:
+                    continue
+                titulo = b["titulo"]
+                marca = marca_de_titulo(titulo) or MARCAS_LOGO.get(b.get("logo_clave") or "")
+                titulo_sin_marca = re.sub(r"\s-\s*[A-Z0-9ÁÉÍÓÚÑ .&-]+$", "", titulo).strip() if marca else titulo
+                attrs = {}
+                for a in b["attrs"]:
+                    if re.search(r"EXTREMOS?", a, re.I): attrs["extremos"] = re.sub(r"^EXTREMOS?:?\s*", "", a, flags=re.I).title()
+                    mt = re.search(r"TRAMOS?\s+(?:DE\s+)?([\d.]+)\s*(M|MT|MTS|METROS|PIES|FT)", a, re.I)
+                    if mt:
+                        v = float(mt.group(1))
+                        attrs["tramo_m"] = str(round(v * 0.3048, 2) if mt.group(2).upper() in ("PIES", "FT") else v)
+                    if re.search(r"^COLOR", a, re.I): attrs["color"] = re.sub(r"^COLOR\s*", "", a, flags=re.I).title()
+                es_tubo = cat_pag == "tuberia" or titulo.upper().startswith("TUBER")
+                partes_nombre = [bonito(titulo_sin_marca)]
+                norm = lambda x: set(re.sub(r"C[EÉ]DULA\s*", "C", x.upper()).split())
+                if material and not norm(material) <= norm(titulo_sin_marca):
+                    partes_nombre.append(material)
+                if attrs.get("extremos") and es_tubo: partes_nombre.append(attrs["extremos"].lower())
+                if attrs.get("tramo_m") and es_tubo: partes_nombre.append(f"tramo {attrs['tramo_m'].rstrip('0').rstrip('.')} m")
+                if marca and es_tubo: partes_nombre.append(marca)
+                if attrs.get("color"): partes_nombre.append(attrs["color"].lower())
+                for f in b["filas"]:
+                    nombre = " ".join(partes_nombre + ([f["desc"]] if f["desc"] else []) + ([f["medida"]] if f["medida"] else []))
+                    nombre = re.sub(r"\s+", " ", nombre).strip()
+                    at = dict(attrs)
+                    if f["medida"]: at["medida"] = f["medida"]
+                    productos.append({
+                        "sku": f"EM-{f['codigo'].upper()}",
+                        "nombre": nombre,
+                        "categoria": cat_pag or "",
+                        "unidad": "metro" if b.get("por_metro") else "pieza",
+                        "marca": marca or "",
+                        "proveedor": "Emmsa",
+                        "sku_proveedor": f["codigo"].upper(),
+                        "costo": f"{f['precio']:.2f}",
+                        "cmp": f["cmp"],
+                        "sistema": material,
+                        "familia": titulo,
+                        "imagen": b["foto"] or "",
+                        # Solo logos reconocidos (marcas_logos.json): evita tomar como logo una foto alargada.
+                        "marca_logo": (b["logo"] or "") if (b.get("logo_clave") or "") in MARCAS_LOGO else "",
+                        "logo_clave": b.get("logo_clave") or "",
+                        "atributos": json.dumps(at, ensure_ascii=False),
+                        "pagina": f"{os.path.basename(ruta_pdf)}:{np_}",
+                        "revisar": "medida" if f.get("revisar") else "",
+                    })
+
+for p in productos:
+    if not p["cmp"] and p["sku_proveedor"] in cmp_fabricacion:
+        p["cmp"] = cmp_fabricacion[p["sku_proveedor"]]
+    p["vigencia"] = vigencia or ""
+
+campos = ["sku", "nombre", "categoria", "unidad", "marca", "proveedor", "sku_proveedor", "costo", "cmp", "vigencia", "sistema",
+          "familia", "imagen", "marca_logo", "logo_clave", "atributos", "pagina", "revisar"]
+with open(os.path.join(salida, "emmsa.csv"), "w", newline="", encoding="utf-8") as f:
+    w = csv.DictWriter(f, fieldnames=campos)
+    w.writeheader()
+    w.writerows(productos)
+print(json.dumps({"productos": len(productos), "familias": len({p["familia"] for p in productos}), "vigencia": vigencia,
+                  "fotos": len(os.listdir(os.path.join(salida, "fotos"))), "logos": len(os.listdir(os.path.join(salida, "logos"))),
+                  "sin_foto": sum(1 for p in productos if not p["imagen"]), "revisar": sum(1 for p in productos if p["revisar"]), "cmp_fabricacion": cmp_fabricacion}, ensure_ascii=False))

@@ -57,7 +57,13 @@ async function Contenido({ params, searchParams }: Pick<PageProps<"/producto/[sk
             : esCategoria(p.categoria_id) ? <IconoCategoria categoria={p.categoria_id} className="h-28 w-28" /> : <span className="text-secundario">Sin foto</span>}
         </div>
         <div className="flex flex-col">
-          {cat && <p className="text-[13px] text-secundario">{cat.nombre}</p>}
+          <div className="flex items-center justify-between gap-3">
+            {cat && <p className="text-[13px] text-secundario">{cat.nombre}{p.marca ? ` · ${p.marca}` : ""}</p>}
+            {p.marca_logo && (
+              // eslint-disable-next-line @next/next/no-img-element -- logo de la marca guardado en Tuval
+              <img src={p.marca_logo} alt={p.marca ?? "Marca"} className="h-7 w-auto max-w-[120px] object-contain" />
+            )}
+          </div>
           <h1 className="mt-1 font-display text-[32px] font-semibold leading-tight sm:text-4xl">{p.nombre}</h1>
           <p className="mt-2 text-[13px] text-secundario">SKU {p.sku}</p>
           {(Object.keys(p.atributos).length > 0 || p.sistema) && (

@@ -94,10 +94,11 @@ export const IVA = 0.16;
 
 export { formatoMoneda } from "@/lib/catalogo-formato";
 
-export async function productoPorSku(sku: string): Promise<(Producto & { marca: string | null; sistema: string | null; existencia_prov: number }) | null> {
+export async function productoPorSku(sku: string): Promise<(Producto & { marca: string | null; marca_logo: string | null; sistema: string | null; existencia_prov: number }) | null> {
   if (!/^[A-Za-z0-9-]{1,60}$/.test(sku)) return null;
-  const [p] = await sql<(Producto & { marca: string | null; sistema: string | null; existencia_prov: number })[]>`
+  const [p] = await sql<(Producto & { marca: string | null; marca_logo: string | null; sistema: string | null; existencia_prov: number })[]>`
     select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.marca, p.sistema, p.imagen_url, pr.precio,
+           (select m.logo_url from marcas m where lower(m.nombre) = lower(p.marca)) marca_logo,
            coalesce((select sum(cantidad) from existencias e where e.producto_id = p.id), 0) existencia_prov
     from productos p
     left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')
