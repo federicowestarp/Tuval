@@ -194,7 +194,8 @@ export async function resolverUbicacion(entrada: string): Promise<UbicacionLeida
       rastro = `${r.status} ${u.hostname}${u.pathname.slice(0, 60)}${u.search ? "?" + [...u.searchParams.keys()].slice(0, 6).join(",") : ""}`;
       const siguiente = r.headers.get("location");
       if (siguiente) { url = new URL(siguiente, url).toString(); continue; }
-      const html = r.ok ? (await r.text()).slice(0, 400_000) : "";
+      // El punto del mapa viene casi al final de la página de Google Maps: se lee completa (hasta 4 MB).
+      const html = r.ok ? (await r.text()).slice(0, 4_000_000) : "";
       const enHtml = coordenadasEnHtml(html);
       if (enHtml) return { ...enHtml, como: "liga de Google Maps" };
       // Redirección escrita en la página (meta refresh o JS).
@@ -206,11 +207,14 @@ export async function resolverUbicacion(entrada: string): Promise<UbicacionLeida
     rastro = `${rastro} · ${(e as Error).name}`;
   }
   // La liga larga suele traer el nombre del lugar: /maps/place/<nombre>/ o ?q=<nombre>.
-  const d = decodeURIComponent(url);
+  let d = url;
+  try { d = decodeURIComponent(url); } catch { /* liga con % sueltos: se usa tal cual */ }
   const nombre = d.match(/\/place\/([^/@?]+)/)?.[1] ?? d.match(/[?&](?:q|query)=([^&]+)/)?.[1];
   if (nombre) {
-    const l = await buscarLugar(nombre.replace(/\+/g, " "));
+    const limpio = nombre.replace(/\+/g, " ").trim();
+    const l = await buscarLugar(limpio);
     if (l) return { lat: l.lat, lng: l.lng, como: `búsqueda en Google: ${l.direccion}` };
+    return { error: `la liga llevó a ${rastro}; busqué «${limpio.slice(0, 80)}» en Google y no respondió${motivoFalla() ? ` (${motivoFalla()})` : " con resultados"}` };
   }
   return { error: `la liga llevó a ${rastro || "ningún lado"}` };
 }
