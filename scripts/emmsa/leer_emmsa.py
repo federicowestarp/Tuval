@@ -35,6 +35,8 @@ def lineas(words):
 
 def es_titulo(l):
     t = l["texto"]
+    if re.match(r"^(TUBER[IÍ]A|DI[AÁ]METRO|MATERIAL|PRESI[OÓ]N|CONEXI[OÓ]N)\s*:", t, re.I):
+        return False
     return l["negrita"] and l["tam"] >= 9.5 and "CÓDIGO" not in t and not t.startswith("NOTA") and len(t) > 2 \
         and not re.fullmatch(r"[\d.,\s]+", t) and "Volver" not in t
 
@@ -43,13 +45,15 @@ def limpiar_titulo(t):
     return re.sub(r"\s+", " ", t)
 
 def marca_de_titulo(t):
+    """Solo marcas conocidas: el texto después del guion a veces es otra cosa ("- TIPO 21", "- VITÓN")."""
     m = re.search(r"\s-\s*([A-Z0-9ÁÉÍÓÚÑ .&-]+)$", t)
     if m:
-        cand = m.group(1).strip()
-        for b in MARCAS_TITULO:
-            if b in cand:
-                return b.title() if b not in ("REED",) else "Reed"
-        return cand.title()
+        cand = m.group(1).strip().upper()
+        conocidas = {b.upper(): b for b in set(MARCAS_LOGO.values())}
+        conocidas.update({b: (b.title() if b != "REED" else "Reed") for b in MARCAS_TITULO})
+        for clave in sorted(conocidas, key=len, reverse=True):
+            if re.search(rf"\b{re.escape(clave)}\b", cand):
+                return conocidas[clave]
     return None
 
 # Algunas celdas (primer renglón de ciertas tablas) usan una tipografía con otro mapa de caracteres.
@@ -93,6 +97,65 @@ def guardar_imagen(pagina, im, carpeta, prefijo):
         with open(ruta, "wb") as f:
             f.write(datos)
     return nombre
+
+RUTA_INSIGNIAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "insignias_descuento.json")
+INSIGNIAS = json.load(open(RUTA_INSIGNIAS)) if os.path.exists(RUTA_INSIGNIAS) else {}  # código -> [{bits, ancho}]
+os.makedirs(os.path.join(salida, "insignias"), exist_ok=True)
+
+def insignia(pagina, lado, top, abajo=30, arriba=22):
+    """Código de descuento de Emmsa: insignia redonda azul dibujada (no es texto) junto al título del recuadro.
+    Se aísla el círculo por su color (sin las líneas del recuadro), se toman sus letras blancas y se comparan
+    contra plantillas ya identificadas (insignias_descuento.json: código -> huella). Si no se parece a ninguna,
+    se guarda la imagen para identificarla y el producto sale con «revisar = descuento»."""
+    from PIL import Image
+    mitad = pagina.width / 2
+    x1 = (mitad + 6) if lado == 0 else (pagina.width - 2)
+    caja = (max(0, x1 - 62), max(0, top - arriba), x1, min(pagina.height, top + abajo))
+    img = pagina.crop(caja).to_image(resolution=300).original.convert("RGB")
+    px = img.load()
+    W, H = img.size
+    azul = lambda r, g, b: b > 140 and g > 90 and r < 90 and b - r > 70
+    mapa = [[azul(*px[x, y]) for x in range(W)] for y in range(H)]
+    filas_linea = {y for y in range(H) if sum(mapa[y]) > W * 0.55}
+    cols_linea = {x for x in range(W) if sum(mapa[y][x] for y in range(H)) > H * 0.8}
+    pts = [(x, y) for y in range(H) for x in range(W) if mapa[y][x] and y not in filas_linea and x not in cols_linea]
+    if len(pts) < 300:
+        return None, None
+    xs = sorted(p[0] for p in pts); ys = sorted(p[1] for p in pts)
+    cx, cy = xs[len(xs) // 2], ys[len(ys) // 2]
+    r = int((len(pts) / 3.1416) ** 0.5)
+    circ = img.crop((max(0, cx - r), max(0, cy - r), min(W, cx + r), min(H, cy + r)))
+    w, h = circ.size
+    centro = circ.crop((int(w * 0.18), int(h * 0.18), int(w * 0.82), int(h * 0.82))).convert("L")
+    letras = centro.point(lambda v: 255 if v > 190 else 0)
+    lb = letras.getbbox()
+    if not lb:
+        return None, None
+    g = letras.crop(lb)
+    ancho = round(g.size[0] / max(1, g.size[1]), 1)
+    bits = "".join("1" if v > 127 else "0" for v in g.resize((12, 10)).getdata())
+    return bits, (ancho, circ)
+
+def codigo_insignia(bits, extra):
+    """Compara con las plantillas conocidas (distancia de Hamming + proporción)."""
+    if not bits:
+        return "", None
+    ancho, circ = extra
+    mejor, dist = None, 999
+    for cod, refs in INSIGNIAS.items():
+        for ref in refs:
+            d = sum(1 for a, b in zip(bits, ref["bits"]) if a != b) + int(abs(ancho - ref["ancho"]) * 30)
+            if d < dist:
+                mejor, dist = cod, d
+    if mejor and dist <= 22:
+        return mejor, None
+    clave = hashlib.sha1(bits.encode()).hexdigest()[:8]
+    ruta = os.path.join(salida, "insignias", f"{clave}.png")
+    if not os.path.exists(ruta):
+        circ.save(ruta)
+        with open(os.path.join(salida, "insignias", f"{clave}.json"), "w") as f:
+            json.dump({"bits": bits, "ancho": ancho}, f)
+    return "", clave
 
 RUTA_MARCAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "marcas_logos.json")
 MARCAS_LOGO = json.load(open(RUTA_MARCAS)) if os.path.exists(RUTA_MARCAS) else {}
@@ -149,15 +212,24 @@ for ruta_pdf in pdfs:
                     continue
                 if actual is None:
                     continue
-                if "CÓDIGO" in t and ("MEDIDA" in t or "PRECIO" in t):
-                    cols = {}
+                tu = t.upper()
+                if re.search(r"\b(C[ÓO]DIGO|CLAVE)\b", tu) and "PRECIO" in tu:
+                    # Encabezados: palabras cercanas forman una sola etiqueta ("TEMP. °F", "PRECIO/MT").
+                    grupos = []
                     for w in l["ws"]:
+                        if grupos and w["x0"] - grupos[-1]["x1"] < 5:
+                            grupos[-1] = {"text": grupos[-1]["text"] + " " + w["text"], "x0": grupos[-1]["x0"], "x1": w["x1"]}
+                        else:
+                            grupos.append({"text": w["text"], "x0": w["x0"], "x1": w["x1"]})
+                    cols = {}
+                    for w in grupos:
                         k = w["text"].upper()
-                        if k.startswith("CÓDIGO"): cols["codigo"] = w
+                        if re.match(r"^(C[ÓO]DIGO|CLAVE)", k): cols["codigo"] = w
                         elif k.startswith("MEDIDA"): cols["medida"] = w
-                        elif k.startswith("PRECIO"): cols["precio"] = w; actual["por_metro"] = "/MT" in k or "MT" in k
+                        elif k.startswith("PRECIO") and "precio" not in cols: cols["precio"] = w; actual["por_metro"] = "/MT" in k or "/ MT" in k
                         elif k.startswith("CMP"): cols["cmp"] = w
                         elif k.startswith("DESCRIP"): cols["descripcion"] = w
+                        else: cols["extra:" + w["text"].strip().rstrip(".").lower()] = w
                     actual["cols"] = cols
                     continue
                 if actual["cols"] is None:
@@ -174,6 +246,16 @@ for ruta_pdf in pdfs:
                     # Precio y CMP se alinean a la derecha: se asigna por cercanía al centro de su encabezado.
                     k = min(centros, key=lambda k: abs(centros[k] - cx))
                     celdas[k].append(w["text"])
+                # Precio: solo los pedazos pegados al centro de su columna (evita sumar números de columnas vecinas).
+                if "precio" in cols:
+                    cp = cols["precio"]
+                    piezas = [w for w in l["ws"] if w["text"] != "*" and min(centros, key=lambda k: abs(centros[k] - (w["x0"] + w["x1"]) / 2)) == "precio"]
+                    piezas.sort(key=lambda w: w["x0"])
+                    grupo = []
+                    for w in piezas:
+                        if grupo and w["x0"] - grupo[-1]["x1"] > 6: grupo = []
+                        grupo.append(w)
+                    celdas["precio"] = [w["text"] for w in grupo]
                 cod = " ".join(celdas.get("codigo", [])).strip()
                 pre = parsear_precio("".join(celdas.get("precio", [])))
                 if not cod or pre is None or not re.match(r"^[A-Z0-9][A-Z0-9./-]{2,}$", cod, re.I) \
@@ -182,7 +264,12 @@ for ruta_pdf in pdfs:
                 med, dudosa = arreglar_medida(" ".join(celdas.get("medida", [])).strip())
                 cmp_ = "".join(celdas.get("cmp", [])).strip()
                 desc = " ".join(celdas.get("descripcion", [])).strip()
-                actual["filas"].append({"codigo": cod, "medida": med, "precio": pre, "cmp": cmp_ if re.fullmatch(r"[\d.,]+", cmp_) else "", "desc": desc, "top": l["top"], "revisar": dudosa})
+                extras = {k[6:]: " ".join(v).strip() for k, v in celdas.items() if k.startswith("extra:") and v}
+                if not med and extras:
+                    # Sin columna MEDIDA: la primera columna extra describe la variante ("20 lbs", "modelo 8005", "165 temp. °f").
+                    k0, v0 = next(iter(extras.items()))
+                    med = f"{v0} {k0}".strip() if not re.search(r"[a-z]", v0, re.I) else v0
+                actual["filas"].append({"codigo": cod, "medida": med, "precio": pre, "cmp": cmp_ if re.fullmatch(r"[\d.,]+", cmp_) else "", "desc": desc, "top": l["top"], "revisar": dudosa, "extras": extras})
             # Tabla de "Pedido mínimo de fabricación" (Código / Cantidad mínima): CMP por código.
             for i, l in enumerate(ls):
                 if re.search(r"^C[óo]digo\b", l["texto"]) and "Cantidad" in " ".join(x["texto"] for x in ls[max(0,i-1):i+2]):
@@ -200,6 +287,11 @@ for ruta_pdf in pdfs:
                 b["foto"] = guardar_imagen(pg, foto, "fotos", "emmsa") if foto else None
                 b["logo"] = guardar_imagen(pg, logos[-1], "logos", "logo") if logos else None
                 b["logo_clave"] = clave_imagen(logos[-1]) if logos else None
+                b["descuento"], b["insignia"] = codigo_insignia(*insignia(pg, lado, b["top"]))
+                if not b["descuento"]:
+                    # A veces la insignia queda más abajo del título: segundo intento con un recorte más alto.
+                    d2, i2 = codigo_insignia(*insignia(pg, lado, b["top"], abajo=46, arriba=8))
+                    if d2: b["descuento"], b["insignia"] = d2, None
             if os.environ.get("DEPURAR"):
                 print(np_, lado, [(b["titulo"], len(b["filas"]), bool(b["cols"])) for b in bloques], file=sys.stderr)
             for b in bloques:
@@ -216,11 +308,14 @@ for ruta_pdf in pdfs:
                         v = float(mt.group(1))
                         attrs["tramo_m"] = str(round(v * 0.3048, 2) if mt.group(2).upper() in ("PIES", "FT") else v)
                     if re.search(r"^COLOR", a, re.I): attrs["color"] = re.sub(r"^COLOR\s*", "", a, flags=re.I).title()
+                    mm = re.match(r"^(TUBER[IÍ]A|MATERIAL)\s*:\s*(.+)$", a, re.I)
+                    if mm: attrs["para_tuberia"] = mm.group(2).strip()
                 es_tubo = cat_pag == "tuberia" or titulo.upper().startswith("TUBER")
                 partes_nombre = [bonito(titulo_sin_marca)]
                 norm = lambda x: set(re.sub(r"C[EÉ]DULA\s*", "C", x.upper()).split())
-                if material and not norm(material) <= norm(titulo_sin_marca):
-                    partes_nombre.append(material)
+                es_sistema = re.match(r"^(TUBER|CONEXI)", seccion.upper()) is not None
+                if es_sistema and material and not norm(material) <= norm(titulo_sin_marca):
+                    partes_nombre.append(bonito(material) if material.isupper() and not re.search(r"\d", material) else material)
                 if attrs.get("extremos") and es_tubo: partes_nombre.append(attrs["extremos"].lower())
                 if attrs.get("tramo_m") and es_tubo: partes_nombre.append(f"tramo {attrs['tramo_m'].rstrip('0').rstrip('.')} m")
                 if marca and es_tubo: partes_nombre.append(marca)
@@ -230,6 +325,7 @@ for ruta_pdf in pdfs:
                     nombre = re.sub(r"\s+", " ", nombre).strip()
                     at = dict(attrs)
                     if f["medida"]: at["medida"] = f["medida"]
+                    for k, v in (f.get("extras") or {}).items(): at[k] = v
                     productos.append({
                         "sku": f"EM-{f['codigo'].upper()}",
                         "nombre": nombre,
@@ -248,20 +344,44 @@ for ruta_pdf in pdfs:
                         "logo_clave": b.get("logo_clave") or "",
                         "atributos": json.dumps(at, ensure_ascii=False),
                         "pagina": f"{os.path.basename(ruta_pdf)}:{np_}",
-                        "revisar": "medida" if f.get("revisar") else "",
+                        "revisar": "medida" if f.get("revisar") else ("descuento" if b.get("insignia") else ""),
+                        "codigo_descuento": b.get("descuento") or "",
+                        "insignia": b.get("insignia") or "",
                     })
 
+RUTA_CORR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "correcciones.json")
+CORR = json.load(open(RUTA_CORR)) if os.path.exists(RUTA_CORR) else {}
+for p in productos:
+    m = CORR.get("medidas", {}).get(p["sku_proveedor"])
+    if m:
+        at = json.loads(p["atributos"])
+        vieja = at.get("medida", "")
+        at["medida"] = m
+        p["atributos"] = json.dumps(at, ensure_ascii=False)
+        p["nombre"] = (p["nombre"][: len(p["nombre"]) - len(vieja)].rstrip() + " " + m) if vieja and p["nombre"].endswith(vieja) else f"{p['nombre']} {m}"
+        if p["revisar"] == "medida": p["revisar"] = ""
+    t = CORR.get("titulos", {}).get(p["familia"])
+    if t:
+        p["nombre"] = p["nombre"].replace(bonito(p["familia"]), bonito(t), 1) if bonito(p["familia"]) in p["nombre"] else p["nombre"]
+        p["familia"] = t
 for p in productos:
     if not p["cmp"] and p["sku_proveedor"] in cmp_fabricacion:
         p["cmp"] = cmp_fabricacion[p["sku_proveedor"]]
     p["vigencia"] = vigencia or ""
 
+vistos, unicos, repetidos = set(), [], []
+for p in productos:
+    if p["sku"] in vistos:
+        repetidos.append(p["sku"]); continue
+    vistos.add(p["sku"]); unicos.append(p)
+productos = unicos
+
 campos = ["sku", "nombre", "categoria", "unidad", "marca", "proveedor", "sku_proveedor", "costo", "cmp", "vigencia", "sistema",
-          "familia", "imagen", "marca_logo", "logo_clave", "atributos", "pagina", "revisar"]
+          "familia", "imagen", "marca_logo", "logo_clave", "codigo_descuento", "insignia", "atributos", "pagina", "revisar"]
 with open(os.path.join(salida, "emmsa.csv"), "w", newline="", encoding="utf-8") as f:
     w = csv.DictWriter(f, fieldnames=campos)
     w.writeheader()
     w.writerows(productos)
 print(json.dumps({"productos": len(productos), "familias": len({p["familia"] for p in productos}), "vigencia": vigencia,
                   "fotos": len(os.listdir(os.path.join(salida, "fotos"))), "logos": len(os.listdir(os.path.join(salida, "logos"))),
-                  "sin_foto": sum(1 for p in productos if not p["imagen"]), "revisar": sum(1 for p in productos if p["revisar"]), "cmp_fabricacion": cmp_fabricacion}, ensure_ascii=False))
+                  "sin_foto": sum(1 for p in productos if not p["imagen"]), "revisar": sum(1 for p in productos if p["revisar"]), "repetidos": len(repetidos)}, ensure_ascii=False))

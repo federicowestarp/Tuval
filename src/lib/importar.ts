@@ -23,6 +23,8 @@ export type ProductoImportado = {
   /** Cantidad mínima de pedido al proveedor (CMP) y fecha desde la que vale su costo. */
   cmp: number | null;
   vigencia: string | null;
+  /** Código de descuento del proveedor para este producto (interno). */
+  codigoDescuento: string | null;
   /** Nombre del archivo de foto (se sube junto con el CSV) y del logo de la marca. */
   imagen: string | null;
   marcaLogo: string | null;
@@ -111,6 +113,7 @@ export function normalizarRenglon(r: Record<string, string>): ProductoImportado 
     skuProveedor: g("sku_proveedor", "clave_proveedor", "codigo_proveedor").trim().slice(0, 60) || null,
     sistema: sistemaDe(g("sistema", "linea")),
     cmp: num(g("cmp", "minimo", "cantidad_minima")),
+    codigoDescuento: g("codigo_descuento", "descuento").trim().toUpperCase().slice(0, 10) || null,
     vigencia: /^\d{4}-\d{2}-\d{2}$/.test(vig) ? vig : null,
     imagen: archivo(g("imagen", "foto")),
     marcaLogo: archivo(g("marca_logo", "logo")),

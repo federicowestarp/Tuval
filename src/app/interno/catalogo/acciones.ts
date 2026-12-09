@@ -147,15 +147,17 @@ export async function importarCatalogo(_prev: ResultadoImportacion, fd: FormData
     const conProv = ps.filter((p) => p.proveedor && (p.costo != null || p.skuProveedor));
     if (conProv.length) {
       await tx`
-        insert into productos_proveedor (producto_id, proveedor_id, costo, sku_proveedor, cmp, vigente_desde)
-        select pid, prov, c, cl, m, v from unnest(${conProv.map((p) => id(p.sku))}::uuid[], ${conProv.map((p) => provIds.get(p.proveedor!)!)}::uuid[],
+        insert into productos_proveedor (producto_id, proveedor_id, costo, sku_proveedor, cmp, vigente_desde, codigo_descuento)
+        select pid, prov, c, cl, m, v, cd from unnest(${conProv.map((p) => id(p.sku))}::uuid[], ${conProv.map((p) => provIds.get(p.proveedor!)!)}::uuid[],
                                             ${conProv.map((p) => p.costo)}::numeric[], ${conProv.map((p) => p.skuProveedor)}::text[],
-                                            ${conProv.map((p) => p.cmp)}::numeric[], ${conProv.map((p) => p.vigencia)}::date[]) as t(pid, prov, c, cl, m, v)
+                                            ${conProv.map((p) => p.cmp)}::numeric[], ${conProv.map((p) => p.vigencia)}::date[],
+                                            ${conProv.map((p) => p.codigoDescuento)}::text[]) as t(pid, prov, c, cl, m, v, cd)
         on conflict (producto_id, proveedor_id) do update set
           costo = coalesce(excluded.costo, productos_proveedor.costo),
           sku_proveedor = coalesce(excluded.sku_proveedor, productos_proveedor.sku_proveedor),
           cmp = coalesce(excluded.cmp, productos_proveedor.cmp),
           vigente_desde = coalesce(excluded.vigente_desde, productos_proveedor.vigente_desde),
+          codigo_descuento = coalesce(excluded.codigo_descuento, productos_proveedor.codigo_descuento),
           actualizado_en = now()`;
       // Si el producto aún no tiene proveedor principal, este queda como principal (para pedirle y reconfirmar).
       await tx`

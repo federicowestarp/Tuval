@@ -15,3 +15,7 @@ Sale `salida/emmsa.csv`, `salida/fotos/` y `salida/logos/`. En el importador se 
 - **Foto:** cada recuadro del PDF es una familia; su foto se usa para todas las medidas. Una foto puesta a mano no se reemplaza.
 - **Marca:** del título ("… - CRESCO") o del logo del recuadro. Los logos reconocidos están en `marcas_logos.json` (clave del logo → marca); si aparece una marca nueva, se agrega ahí.
 - **Medidas con tipografía rara:** algunas celdas usan otro mapa de caracteres. Las equivalencias verificadas están en `CIDS`; lo que no se reconoce sale con «revisar = medida» en el CSV.
+
+- **Código de descuento:** la insignia redonda (A, A2, C1, G…) está dibujada, no es texto. Se reconoce comparando con plantillas ya identificadas (`insignias_descuento.json`); si sale una nueva, el renglón queda con «revisar = descuento» y su imagen en `salida/insignias/` para agregarla.
+- **Correcciones verificadas a mano:** `correcciones.json` (medidas y títulos que el PDF trae con tipografía rota), revisadas contra la imagen del PDF.
+- **Tandas:** con miles de fotos, se suben en tandas de ~8 MB de imágenes (CSV de la tanda + sus imágenes). Volver a subir es seguro: no duplica productos ni reemplaza fotos.

@@ -8,6 +8,10 @@ import { FormCatalogo } from "./FormCatalogo";
 import { FotoProducto } from "./FotoProducto";
 import { desactivarOrigen } from "./acciones";
 
+
+// Importar miles de productos con fotos puede tardar más de lo normal.
+export const maxDuration = 60;
+
 export default function Catalogo(props: PageProps<"/interno/catalogo">) {
   return (
     <div className="flex flex-1 flex-col bg-niebla">
