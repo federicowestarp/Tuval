@@ -143,7 +143,10 @@ export async function buscarLugar(texto: string): Promise<{ lat: number; lng: nu
 /** Coordenadas escritas dentro de una liga de Google Maps (@lat,lng · !3dlat!4dlng · q=lat,lng · ll=lat,lng). */
 function coordenadasEnLiga(u: string): { lat: number; lng: number } | null {
   const t = decodeURIComponent(u);
-  const m = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) ?? t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) ?? t.match(/[?&](?:q|ll|query|destination|center)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
+  // Google escribe a veces un "+" (espacio) antes de la longitud: /maps/search/19.07,+-98.23
+  const m = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) ?? t.match(/@(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/)
+    ?? t.match(/\/maps\/(?:search|place|dir)\/(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/)
+    ?? t.match(/[?&](?:q|ll|query|destination|center)=(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/);
   return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
 }
 
