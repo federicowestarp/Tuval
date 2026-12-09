@@ -120,8 +120,22 @@ export async function detalleLugar(id: string, sesion: string): Promise<Lugar | 
   };
 }
 
-/** Busca un lugar por texto (nombre o dirección) y devuelve su punto. Para ubicar bodegas y sucursales. */
+/**
+ * Busca un lugar por texto (nombre o dirección) y devuelve su punto. Para ubicar bodegas y sucursales.
+ * Primero con autocompletado + detalle (mismo permiso que ya usan las direcciones de clientes);
+ * si no encuentra, con Text Search.
+ */
 export async function buscarLugar(texto: string): Promise<{ lat: number; lng: number; direccion: string } | null> {
+  const sesion = crypto.randomUUID();
+  const sugerencias = await sugerirDirecciones(texto.slice(0, 200), sesion);
+  if (sugerencias?.[0]) {
+    const l = await detalleLugar(sugerencias[0].id, sesion);
+    if (l) return { lat: l.lat, lng: l.lng, direccion: l.direccion };
+  }
+  return buscarLugarTexto(texto);
+}
+
+async function buscarLugarTexto(texto: string): Promise<{ lat: number; lng: number; direccion: string } | null> {
   const r = await pedir<{ places?: { location?: { latitude: number; longitude: number }; formattedAddress?: string }[] }>(
     "https://places.googleapis.com/v1/places:searchText",
     {
