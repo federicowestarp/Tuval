@@ -4,6 +4,7 @@ import { useEnLinea } from "@/components/ModoSinConexion";
 import { AnilloBoton } from "@/components/Progreso";
 import { PagarEnCaja } from "./PagarEnCaja";
 import { HerramientaSugerida } from "./HerramientaSugerida";
+import { CodigoCliente } from "./CodigoCliente";
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
@@ -31,7 +32,7 @@ const USOS = [
   ["I01", "I01 · Construcciones"],
 ];
 
-type Props = { direcciones: Direccion[]; haySucursal: boolean; nombre: string; telefono: string; recomendados?: boolean };
+type Props = { direcciones: Direccion[]; haySucursal: boolean; nombre: string; telefono: string; recomendados?: boolean; listaCuenta?: string | null };
 
 function Seccion({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
@@ -42,7 +43,7 @@ function Seccion({ titulo, children }: { titulo: string; children: React.ReactNo
   );
 }
 
-export function FormularioPedido({ direcciones, haySucursal, nombre, telefono, recomendados = false }: Props) {
+export function FormularioPedido({ direcciones, haySucursal, nombre, telefono, recomendados = false, listaCuenta = null }: Props) {
   const { lineas, adjuntos, piezas, cambiar, quitarAdjunto } = useCarrito();
   const [estado, accion, enviando] = useActionState<EstadoFormulario, FormData>(crearPedido, {});
   const enLinea = useEnLinea();
@@ -115,6 +116,7 @@ export function FormularioPedido({ direcciones, haySucursal, nombre, telefono, r
             <input id="telefono" name="telefono" defaultValue={v.telefono ?? telefono} inputMode="tel" className={campo} autoComplete="tel" placeholder="10 dígitos" required />
           </div>
         </div>
+        <CodigoCliente lineas={catalogo.map((l) => ({ id: l.id, cantidad: l.cantidad }))} listaCuenta={listaCuenta} inicial={v.codigo_cliente} />
       </Seccion>
 
       <Seccion titulo="Entrega">

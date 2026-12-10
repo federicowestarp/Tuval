@@ -6,6 +6,7 @@ import { direccionesDe } from "@/lib/direcciones";
 import { haySucursales } from "@/lib/pedidos";
 import { FormularioPedido } from "./FormularioPedido";
 import { paramLealtad } from "@/lib/lealtad";
+import { listaDeCuenta } from "@/lib/clientes";
 
 export default function Carrito() {
   return (
@@ -22,6 +23,6 @@ export default function Carrito() {
 
 async function Contenido() {
   const cuenta = await cuentaActual();
-  const [direcciones, sucursales, lealtad] = await Promise.all([cuenta ? direccionesDe(cuenta.id) : [], haySucursales(), paramLealtad()]);
-  return <FormularioPedido direcciones={direcciones} haySucursal={sucursales} nombre={cuenta?.nombre ?? ""} telefono={cuenta?.telefono ?? ""} recomendados={lealtad.recomendados_activo === 1} />;
+  const [direcciones, sucursales, lealtad, lista] = await Promise.all([cuenta ? direccionesDe(cuenta.id) : [], haySucursales(), paramLealtad(), cuenta ? listaDeCuenta(cuenta.id) : null]);
+  return <FormularioPedido direcciones={direcciones} haySucursal={sucursales} nombre={cuenta?.nombre ?? ""} telefono={cuenta?.telefono ?? ""} recomendados={lealtad.recomendados_activo === 1} listaCuenta={lista?.lista ?? null} />;
 }

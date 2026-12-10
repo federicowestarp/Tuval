@@ -11,7 +11,7 @@ import { Esqueleto } from "@/components/interno/Esqueleto";
 import { Indicador, pesos } from "@/components/interno/Indicadores";
 import { campo, etiqueta } from "@/components/ui";
 import { NavegacionInterna } from "../../Navegacion";
-import { agregarContacto, ajustarPuntos, guardarCliente, guardarCredito, quitarContacto } from "../acciones";
+import { agregarContacto, ajustarPuntos, cambiarCodigoPrecio, guardarCliente, guardarCredito, quitarContacto } from "../acciones";
 
 const caja = "rounded-[20px] bg-white p-5";
 
@@ -31,7 +31,7 @@ type Cliente = {
   id: string; nombre: string; tipo: string; razon_social: string | null; rfc: string | null; regimen_fiscal: string | null; codigo_postal_fiscal: string | null; uso_cfdi: string | null;
   telefono: string | null; correo: string | null; direccion_fiscal: string | null; direccion_oficina: string | null; preferencia_contacto: string; horario_contacto: string | null;
   acepta_promociones: boolean; notas: string | null; creado_en: Date; credito_activo: boolean; limite_credito: number | null; dias_credito: number | null;
-  lista_precio_id: string | null; codigo_recomendado: string | null; recomendado_por: string | null; recomendado_nombre: string | null; anios: number; meses: number;
+  lista_precio_id: string | null; codigo_precio: string | null; codigo_recomendado: string | null; recomendado_por: string | null; recomendado_nombre: string | null; anios: number; meses: number;
 };
 
 async function Contenido({ params }: { params: PageProps<"/interno/clientes/[id]">["params"] }) {
@@ -131,7 +131,27 @@ async function Contenido({ params }: { params: PageProps<"/interno/clientes/[id]
                 <select name="lista_precio_id" defaultValue={c.lista_precio_id ?? ""} className={`${campo} sm:col-span-2`}><option value="">Lista: Público</option>{listas.map((l) => <option key={l.id} value={l.id}>Lista: {l.nombre}</option>)}</select>
                 <button className="rounded-full border border-azul px-4 py-2 font-semibold text-azul sm:col-span-2">Guardar crédito y lista</button>
               </form>
-            ) : <p className="mt-2 text-[13px] text-secundario">Crédito: {c.credito_activo ? `${pesos(c.limite_credito ?? 0)} a ${c.dias_credito ?? 0} días` : "no autorizado"}.</p>}
+            ) : null}
+            {c.lista_precio_id && listas.find((l) => l.id === c.lista_precio_id)?.nombre !== "Público" && (
+              <div className="mt-3 rounded-xl bg-niebla p-3 text-[14px]">
+                {c.codigo_precio ? (
+                  <>
+                    <p>Código para comprar en línea con su lista: <strong className="tracking-wide">{c.codigo_precio}</strong></p>
+                    <p className="mt-1 text-[13px] text-secundario">Se valida con su celular {c.telefono ? <strong>{c.telefono}</strong> : <strong className="text-red-700">(falta registrarlo)</strong>}. Solo funciona con ese número.</p>
+                    <div className="mt-2 flex flex-wrap gap-3">
+                      {c.telefono && (
+                        <a className="font-semibold text-azul" target="_blank" rel="noreferrer"
+                          href={`https://wa.me/52${c.telefono.replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(`Hola ${c.nombre}, tu código de cliente Tuval es ${c.codigo_precio}. Escríbelo al pagar en tuval.mx junto con este celular y te sale tu precio ${listas.find((l) => l.id === c.lista_precio_id)?.nombre ?? "especial"}.`)}`}>
+                          Mandar por WhatsApp
+                        </a>
+                      )}
+                      {puede(yo.rol, "admin") && <form action={cambiarCodigoPrecio}><input type="hidden" name="id" value={c.id} /><button className="text-secundario underline">Cambiar código</button></form>}
+                    </div>
+                  </>
+                ) : <p className="text-secundario">Guarda la lista para generar su código de compra en línea.</p>}
+              </div>
+            )}
+            {!puede(yo.rol, "admin") && <p className="mt-2 text-[13px] text-secundario">Crédito: {c.credito_activo ? `${pesos(c.limite_credito ?? 0)} a ${c.dias_credito ?? 0} días` : "no autorizado"}.</p>}
           </section>
 
           <section className={caja}>

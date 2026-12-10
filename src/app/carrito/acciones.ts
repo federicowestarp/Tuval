@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
-import { nuevoCodigoRecomendado } from "@/lib/clientes";
+import { clientePorCodigoPrecio, listaDeCuenta, nuevoCodigoRecomendado } from "@/lib/clientes";
+import { preciosConVolumen } from "@/lib/precios";
 import { IVA, productosPorId } from "@/lib/catalogo";
 import { calcularPromesa } from "@/lib/corte";
 import { obtenerOCrearCuenta, tokenAleatorio } from "@/lib/sesion";
@@ -79,20 +80,34 @@ export async function crearPedido(_prev: EstadoFormulario, fd: FormData): Promis
     if (!dir) return falla("Elige o agrega la dirección de entrega.");
   }
 
+  // Precio del cliente: su código de cliente + celular (plomero, constructora), o la lista de la ficha ya ligada a esta cuenta.
+  const codigoPrecio = texto(fd, "codigo_cliente");
+  const porCodigo = codigoPrecio ? await clientePorCodigoPrecio(codigoPrecio, telefono) : null;
+  if (codigoPrecio && !porCodigo) return falla("Tu código de cliente no coincide con tu celular. Revísalo o bórralo para seguir con precio normal.");
+  const especial = porCodigo ? { clienteId: porCodigo.id, listaId: porCodigo.listaId } : await listaDeCuenta(cuenta.id);
+
   const productos = new Map((await productosPorId(lineas.map((l) => l.id))).map((p) => [p.id, p]));
   const partidas = lineas.filter((l) => productos.has(l.id));
-  const subtotal = partidas.reduce((s, l) => s + (productos.get(l.id)!.precio ?? 0) * l.cantidad, 0);
+  if (especial) {
+    const { precios } = await preciosConVolumen(partidas, especial.listaId);
+    for (const l of partidas) productos.get(l.id)!.precio = precios.get(l.id) ?? productos.get(l.id)!.precio;
+  }
+  const subtotal = Math.round(partidas.reduce((s, l) => s + (productos.get(l.id)!.precio ?? 0) * l.cantidad, 0) * 100) / 100;
   const iva = Math.round(subtotal * IVA * 100) / 100;
   const promesa = dir ? calcularPromesa(dir.zona) : null;
 
   const pedidoId = await sql.begin(async (tx) => {
     await tx`update cuentas set nombre = ${nombre}, telefono = ${telefono} where id = ${cuenta.id}`;
     // Un cliente por cuenta (ficha única con historial, crédito y puntos); se actualizan sus datos fiscales si los dio.
+    // Con código válido, esta cuenta queda ligada a la ficha del cliente: sus siguientes pedidos ya salen con su lista.
+    if (porCodigo) await tx`update cuentas set cliente_id = ${porCodigo.id}, telefono_verificado_en = coalesce(telefono_verificado_en, now()) where id = ${cuenta.id}`;
     const [ligado] = await tx<{ cliente_id: string | null }[]>`select cliente_id from cuentas where id = ${cuenta.id}`;
     let cliente: { id: string };
     if (ligado?.cliente_id) {
       cliente = { id: ligado.cliente_id };
-      await tx`update clientes set nombre = coalesce(nullif(${nombre}, ''), nombre), telefono = coalesce(${telefono}, telefono),
+      // Plomero o constructora con lista: quien pide puede ser un empleado; su nombre va en el pedido, no se cambia la ficha.
+      await tx`update clientes set nombre = case when ${!!especial} then nombre else coalesce(nullif(${nombre}, ''), nombre) end,
+                 telefono = case when ${!!especial} then telefono else coalesce(${telefono}, telefono) end,
                  rfc = coalesce(${fiscal?.rfc ?? null}, rfc), razon_social = coalesce(${fiscal?.razon ?? null}, razon_social),
                  regimen_fiscal = coalesce(${fiscal?.regimen ?? null}, regimen_fiscal), codigo_postal_fiscal = coalesce(${fiscal?.cp ?? null}, codigo_postal_fiscal),
                  uso_cfdi = coalesce(${fiscal?.uso ?? null}, uso_cfdi) where id = ${cliente.id}`;

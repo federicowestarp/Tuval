@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { requerirInterno } from "@/lib/equipo";
-import { buscarClientes, nuevoCodigoRecomendado, type ClienteLista } from "@/lib/clientes";
+import { buscarClientes, nuevoCodigoPrecio, nuevoCodigoRecomendado, type ClienteLista } from "@/lib/clientes";
 import { refrescar } from "@/lib/refrescar";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -83,6 +83,18 @@ export async function guardarCredito(fd: FormData) {
   const lista = t(fd, "lista_precio_id");
   await sql`update clientes set credito_activo = ${fd.get("credito_activo") === "on"}, limite_credito = ${limite > 0 ? limite : null},
             dias_credito = ${dias > 0 ? dias : null}, lista_precio_id = ${UUID.test(lista) ? lista : null} where id = ${id}`;
+  // Con lista especial, código para comprar en línea con esa lista (si aún no tiene).
+  await sql`update clientes set codigo_precio = ${nuevoCodigoPrecio()} where id = ${id} and codigo_precio is null
+            and lista_precio_id in (select id from listas_precio where nombre <> 'Público')`;
+  refrescar(`/interno/clientes/${id}`);
+}
+
+/** Cambia el código de compra en línea (si se compartió). El anterior deja de servir; las cuentas ya ligadas siguen con su lista. */
+export async function cambiarCodigoPrecio(fd: FormData) {
+  await requerirInterno("admin");
+  const id = t(fd, "id");
+  if (!UUID.test(id)) return;
+  await sql`update clientes set codigo_precio = ${nuevoCodigoPrecio()} where id = ${id}`;
   refrescar(`/interno/clientes/${id}`);
 }
 

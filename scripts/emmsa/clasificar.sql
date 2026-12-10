@@ -40,4 +40,31 @@ update productos set categoria_id = 'conexiones' where origen = 'emmsa-lista'
 update productos set categoria_id = 'equipos' where origen = 'emmsa-lista' and categoria_id = 'por_clasificar' and sistema like 'SCI%';
 update productos set categoria_id = 'herramienta' where origen = 'emmsa-lista' and categoria_id = 'por_clasificar' and sistema in ('PLACA Y BARRA', 'CPVC CTS');
 
+-- 4. Material de cada producto (filtro de herramienta por material y "Para instalarlo"). Vale para todo el catálogo, no solo Emmsa.
+with t as (
+  select id, categoria_id, coalesce(sistema, '') sis,
+         unaccent(lower(nombre || ' ' || atributos::text || ' ' || coalesce(sistema, '') || ' ' || coalesce(familia, ''))) x
+  from productos where activo
+), m as (
+  select id, categoria_id, sis, x, array_remove(array[
+    case when x ~ '(^|[^c])pvc|\mc-?900\M|ppj|jalador union campana|biselador|quita rebaba'
+      or (sis like 'CEMENTOS%' and x ~ 'primer|limpiador|aplicador|lubricante|sellador') then 'PVC' end,
+    case when x ~ '\mcpvc\M|blazemaster|corzan|flowguard' or (sis like 'CEMENTOS%' and x ~ 'primer|limpiador|aplicador') then 'CPVC' end,
+    case when x ~ '\mabs\M' then 'ABS' end,
+    case when x ~ '\mppr?\M|polipropileno|termofusi' then 'PPR' end,
+    case when x ~ '\mcobre\M|soldadura omega|95/5|pasta para soldar|\mestano\M' then 'Cobre' end,
+    case when x ~ 'galvaniz|acero|inoxidable|\mhierro\M|\mfierro\M|ductil|\mdips\M' then 'Acero y galvanizado' end,
+    case when x ~ '\mpead\M|\mhdpe\M|polietileno|\mpe\M|pepeel|\mpex\M|multicapa|cresco gas|biselador|quita rebaba' then 'Polietileno y multicapa' end
+  ]::text[], null) mat
+  from t
+), n as (
+  select id, case
+    when categoria_id = 'herramienta' and (sis = 'EQUIPO DE SEGURIDAD' or x ~ '\m(lentes|guantes?|cascos?|faja|tapon auditivo|chaleco|arnes|cintas? de seguridad|careta|respirador|botas?)\M') then array['Seguridad']
+    when categoria_id = 'herramienta' and (sis = 'JARDINERÍA' or x ~ 'poda|carretilla') then array['Jardinería']
+    when categoria_id = 'herramienta' and cardinality(mat) = 0 then array['Uso general']
+    else mat end nuevo
+  from m
+)
+update productos p set materiales = n.nuevo from n where n.id = p.id and p.materiales is distinct from n.nuevo;
+
 select c0.antes, p.categoria_id despues, count(*) n from c0 join productos p using (id) where c0.antes <> p.categoria_id group by 1, 2 order by 3 desc;

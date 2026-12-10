@@ -7,7 +7,7 @@ import { TarjetaArticulo } from "@/components/tienda/TarjetaProducto";
 import { BotonBuscarlo } from "@/components/carrito/BotonBuscarlo";
 import { IconoCategoria } from "@/components/IconoCategoria";
 import { CATEGORIAS, esCategoria } from "@/lib/categorias";
-import { buscarProductos, POR_PAGINA } from "@/lib/catalogo";
+import { buscarProductos, materialesDe, POR_PAGINA } from "@/lib/catalogo";
 
 type SP = PageProps<"/tienda">["searchParams"];
 
@@ -37,7 +37,9 @@ export default function Tienda(props: PageProps<"/tienda">) {
 async function leer(searchParams: SP) {
   const sp = await searchParams;
   const pagina = Math.min(500, Math.max(1, Number(typeof sp.pagina === "string" ? sp.pagina : 1) || 1));
-  return { q: typeof sp.q === "string" ? sp.q : "", cat: esCategoria(sp.cat) ? sp.cat : undefined, pagina };
+  const cat = esCategoria(sp.cat) ? sp.cat : undefined;
+  const mat = cat && typeof sp.mat === "string" && sp.mat.length <= 40 ? sp.mat : undefined;
+  return { q: typeof sp.q === "string" ? sp.q : "", cat, mat, pagina };
 }
 
 async function BuscadorConParametros({ searchParams }: { searchParams: SP }) {
@@ -54,13 +56,14 @@ function Esqueleto() {
 }
 
 async function Resultados({ searchParams }: { searchParams: SP }) {
-  const { q, cat, pagina } = await leer(searchParams);
-  const { grupos, total } = await buscarProductos(q, cat, pagina);
+  const { q, cat, mat, pagina } = await leer(searchParams);
+  const [{ grupos, total }, materiales] = await Promise.all([buscarProductos(q, cat, pagina, mat), cat ? materialesDe(cat) : []]);
   const piezas = grupos.reduce((n, g) => n + g.productos.length, 0);
-  const liga = (c?: string, pag?: number) => {
+  const liga = (c?: string, pag?: number, m?: string) => {
     const p = new URLSearchParams();
     if (q) p.set("q", q);
     if (c) p.set("cat", c);
+    if (c && m) p.set("mat", m);
     if (pag && pag > 1) p.set("pagina", String(pag));
     return p.size ? `/tienda?${p}` : "/tienda";
   };
@@ -86,6 +89,21 @@ async function Resultados({ searchParams }: { searchParams: SP }) {
         ))}
       </nav>
 
+      {materiales.length > 1 && (
+        <nav className="sin-barra -mx-4 mt-1 flex gap-2 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6" aria-label="Material">
+          <span className="flex h-9 shrink-0 items-center text-[13px] text-secundario">Material:</span>
+          {materiales.map((m) => (
+            <Link
+              key={m.material}
+              href={liga(cat, 1, mat === m.material ? undefined : m.material)}
+              className={`flex h-9 shrink-0 items-center rounded-full px-3.5 text-[13px] font-medium transition ${mat === m.material ? "bg-azul text-white" : "bg-white text-azul ring-1 ring-linea"}`}
+            >
+              {m.material} <span className={`ml-1.5 tabular-nums ${mat === m.material ? "text-white/70" : "text-secundario"}`}>{m.articulos}</span>
+            </Link>
+          ))}
+        </nav>
+      )}
+
       {grupos.length > 0 ? (
         <>
           <p className="mt-4 text-[13px] text-secundario">
@@ -96,9 +114,9 @@ async function Resultados({ searchParams }: { searchParams: SP }) {
           </div>
           {paginas > 1 && (
             <nav className="mt-8 flex items-center justify-center gap-3" aria-label="Páginas">
-              {pagina > 1 && <Link href={liga(cat, pagina - 1)} className="inline-flex h-11 items-center rounded-full px-5 text-[15px] font-semibold text-azul ring-1 ring-linea">‹ Anterior</Link>}
+              {pagina > 1 && <Link href={liga(cat, pagina - 1, mat)} className="inline-flex h-11 items-center rounded-full px-5 text-[15px] font-semibold text-azul ring-1 ring-linea">‹ Anterior</Link>}
               <span className="text-[14px] text-secundario tabular-nums">Página {pagina} de {paginas}</span>
-              {pagina < paginas && <Link href={liga(cat, pagina + 1)} className="inline-flex h-11 items-center rounded-full bg-azul px-5 text-[15px] font-semibold text-white">Ver más ›</Link>}
+              {pagina < paginas && <Link href={liga(cat, pagina + 1, mat)} className="inline-flex h-11 items-center rounded-full bg-azul px-5 text-[15px] font-semibold text-white">Ver más ›</Link>}
             </nav>
           )}
           <div className="my-12 rounded-[20px] bg-niebla p-6 text-center">

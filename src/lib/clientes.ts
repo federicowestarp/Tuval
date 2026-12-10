@@ -6,6 +6,37 @@ import { sql } from "@/lib/db";
 type Tx = postgres.Sql<any> | postgres.TransactionSql<any>;
 
 /** Código para recomendar (TUV-XXXXX), único y fácil de dictar (sin 0/O ni 1/I). */
+/** Código privado para comprar en línea con su lista (se valida con su celular). Sin letras que se confunden. */
+export function nuevoCodigoPrecio() {
+  const abc = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  return "CL-" + Array.from(randomBytes(6), (b) => abc[b % abc.length]).join("");
+}
+
+/**
+ * Cliente con lista especial para un código y celular dados (compra en línea). Devuelve null si no coinciden,
+ * si el cliente no está activo o si su lista es Público.
+ */
+export async function clientePorCodigoPrecio(codigo: string, telefono: string): Promise<{ id: string; listaId: string; lista: string } | null> {
+  const c = codigo.trim().toUpperCase().replace(/\s+/g, "");
+  const cod = /^CL-?[2-9A-HJ-NP-Z]{6}$/.test(c) ? (c.startsWith("CL-") ? c : "CL-" + c.slice(2)) : null;
+  const tel = telefono.replace(/\D/g, "").slice(-10);
+  if (!cod || tel.length !== 10) return null;
+  const [r] = await sql<{ id: string; listaId: string; lista: string }[]>`
+    select c.id, l.id "listaId", l.nombre lista from clientes c join listas_precio l on l.id = c.lista_precio_id
+    where c.codigo_precio = ${cod} and c.activo and l.nombre <> 'Público'
+      and right(regexp_replace(coalesce(c.telefono, ''), '\\D', '', 'g'), 10) = ${tel}`;
+  return r ?? null;
+}
+
+/** Lista especial (no Público) del cliente ligado a una cuenta de la tienda, si tiene. */
+export async function listaDeCuenta(cuentaId: string): Promise<{ clienteId: string; listaId: string; lista: string } | null> {
+  const [r] = await sql<{ clienteId: string; listaId: string; lista: string }[]>`
+    select c.id "clienteId", l.id "listaId", l.nombre lista from cuentas cu join clientes c on c.id = cu.cliente_id
+    join listas_precio l on l.id = c.lista_precio_id
+    where cu.id = ${cuentaId} and c.activo and l.nombre <> 'Público'`;
+  return r ?? null;
+}
+
 export function nuevoCodigoRecomendado() {
   const abc = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
   return "TUV-" + Array.from(randomBytes(5), (b) => abc[b % abc.length]).join("");

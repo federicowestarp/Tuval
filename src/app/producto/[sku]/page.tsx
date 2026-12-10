@@ -4,11 +4,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Marco } from "@/components/marco/Marco";
 import { IconoCategoria } from "@/components/IconoCategoria";
-import { TarjetaProducto } from "@/components/tienda/TarjetaProducto";
+import { TarjetaArticulo } from "@/components/tienda/TarjetaProducto";
+import { SelectorMedidaFicha } from "@/components/tienda/SelectorMedidaFicha";
+import { describir } from "@/lib/variantes";
 import { BotonAgregarFicha } from "@/components/tienda/BotonAgregarFicha";
 import { Pastilla } from "@/components/ui";
 import { CATEGORIAS, esCategoria } from "@/lib/categorias";
-import { formatoMoneda, herramientaPara, IVA, productoPorSku, relacionados } from "@/lib/catalogo";
+import { formatoMoneda, herramientaPara, IVA, medidasDe, productoPorSku, relacionados } from "@/lib/catalogo";
 import { urlPanel } from "@/lib/etiqueta";
 
 export async function generateMetadata(props: PageProps<"/producto/[sku]">): Promise<Metadata> {
@@ -38,10 +40,12 @@ async function Contenido({ params, searchParams }: Pick<PageProps<"/producto/[sk
   const p = await productoPorSku(sku);
   if (!p) notFound();
   const cat = CATEGORIAS.find((c) => c.id === p.categoria_id);
-  const [otros, herramienta] = await Promise.all([
-    relacionados(p.categoria_id, p.id, 4, p.sistema),
+  const [otros, herramienta, medidas] = await Promise.all([
+    relacionados(p.categoria_id, p, 4, p.sistema),
     p.categoria_id === "herramienta" ? [] : herramientaPara([p.id]),
+    medidasDe(p),
   ]);
+  const { etiquetas } = describir(medidas);
 
   return (
     <>
@@ -66,12 +70,16 @@ async function Contenido({ params, searchParams }: Pick<PageProps<"/producto/[sk
           </div>
           <h1 className="mt-1 font-display text-[32px] font-semibold leading-tight sm:text-4xl">{p.nombre}</h1>
           <p className="mt-2 text-[13px] text-secundario">SKU {p.sku}</p>
-          {(Object.keys(p.atributos).length > 0 || p.sistema) && (
+          {medidas.length > 1 && (
+            <SelectorMedidaFicha actual={p.sku} opciones={medidas.map((m, i) => ({ sku: m.sku, etiqueta: etiquetas[i], precio: m.precio }))} />
+          )}
+          {(Object.keys(p.atributos).length > 0 || p.sistema || p.materiales.length > 0) && (
             <dl className="mt-6 divide-y divide-linea rounded-[20px] bg-niebla px-5">
               {Object.entries(p.atributos).map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">{k}</dt><dd className="font-medium">{v}</dd></div>
+                <div key={k} className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">{(k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, " ").replace(/\btuberia\b/i, "tubería")}</dt><dd className="font-medium">{v}</dd></div>
               ))}
-              {p.sistema && <div className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">{p.categoria_id === "herramienta" ? "Sirve para" : "Sistema"}</dt><dd className="font-medium">{p.sistema}</dd></div>}
+              {p.materiales.length > 0 && <div className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">{p.categoria_id === "herramienta" && !["Seguridad", "Jardinería", "Uso general"].includes(p.materiales[0]) ? "Para" : "Material"}</dt><dd className="text-right font-medium">{p.materiales.join(", ")}</dd></div>}
+              {p.sistema && <div className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">Línea</dt><dd className="text-right font-medium">{p.sistema}</dd></div>}
               <div className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">Unidad</dt><dd className="font-medium">{p.unidad}</dd></div>
             </dl>
           )}
@@ -100,9 +108,7 @@ async function Contenido({ params, searchParams }: Pick<PageProps<"/producto/[sk
         <section className="mt-16">
           <h2 className="mb-4 font-display text-2xl font-semibold">Para instalarlo</h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {herramienta.map((o) => (
-              <TarjetaProducto key={o.id} id={o.id} sku={o.sku} nombre={o.nombre} unidad={o.unidad} categoria={o.categoria_id} atributos={o.atributos} precio={o.precio} imagen={o.imagen_url} />
-            ))}
+            {herramienta.map((g) => <TarjetaArticulo key={g.clave} productos={g.productos} />)}
           </div>
         </section>
       )}
@@ -111,9 +117,7 @@ async function Contenido({ params, searchParams }: Pick<PageProps<"/producto/[sk
         <section className="mt-16">
           <h2 className="mb-4 font-display text-2xl font-semibold">También en {cat?.nombre ?? "la tienda"}</h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {otros.map((o) => (
-              <TarjetaProducto key={o.id} id={o.id} sku={o.sku} nombre={o.nombre} unidad={o.unidad} categoria={o.categoria_id} atributos={o.atributos} precio={o.precio} imagen={o.imagen_url} />
-            ))}
+            {otros.map((g) => <TarjetaArticulo key={g.clave} productos={g.productos} />)}
           </div>
         </section>
       )}

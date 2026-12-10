@@ -4,6 +4,7 @@ import { randomInt } from "node:crypto";
 import { sql } from "@/lib/db";
 import { cuentaActual, obtenerOCrearCuenta } from "@/lib/sesion";
 import { herramientaPara } from "@/lib/catalogo";
+import { describir } from "@/lib/variantes";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Sin letras/números que se confunden al dictarlos (0/O, 1/I).
@@ -33,5 +34,11 @@ export async function carritoParaCaja(lineas: { id: string; cantidad: number }[]
 export async function herramientaSugerida(ids: string[]) {
   const validos = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === "string" && UUID.test(x)).slice(0, 100);
   const r = await herramientaPara(validos, 3);
-  return r.map((p) => ({ id: p.id, sku: p.sku, nombre: p.nombre, unidad: p.unidad, precio: p.precio, sistema: p.sistema }));
+  return r.map((g) => {
+    const { etiquetas, titulo } = describir(g.productos);
+    return {
+      clave: g.clave, sistema: g.sistema, titulo: g.productos.length > 1 ? titulo : g.productos[0].nombre,
+      medidas: g.productos.map((p, i) => ({ id: p.id, sku: p.sku, nombre: p.nombre, unidad: p.unidad, precio: p.precio, etiqueta: etiquetas[i] })),
+    };
+  });
 }
