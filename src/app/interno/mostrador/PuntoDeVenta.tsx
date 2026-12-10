@@ -14,6 +14,7 @@ import { campo, clasesBoton, etiqueta } from "@/components/ui";
 import { registrarVenta } from "./acciones";
 import { ClienteVenta } from "./ClienteVenta";
 import { infoCliente, preciosDeLista, type InfoCliente } from "./cliente-acciones";
+import type { NivelVolumen } from "@/lib/precios";
 import { Dictado } from "./Dictado";
 import { sinIva, totalesVenta } from "@/lib/totales";
 import { InventarioFocos, type ProductoInventario } from "./InventarioFocos";
@@ -29,6 +30,7 @@ export function PuntoDeVenta({ inventario, categorias, terminales = [] }: { inve
   const [forma, setForma] = useState<"efectivo" | "tarjeta" | "transferencia" | "credito">("efectivo");
   const [ficha, setFicha] = useState<InfoCliente | null>(null);
   const [preciosLista, setPreciosLista] = useState<Record<string, number | null>>({});
+  const [volumen, setVolumen] = useState<NivelVolumen | null>(null);
   const [usarPuntos, setUsarPuntos] = useState(false);
   const [comprobante, setComprobante] = useState<"nota" | "factura">("nota");
   const [recibido, setRecibido] = useState("");
@@ -90,13 +92,16 @@ export function PuntoDeVenta({ inventario, categorias, terminales = [] }: { inve
   const porCobrar = Math.round((total - descuentoPuntos) * 100) / 100;
   const cambio = forma === "efectivo" ? (Number(recibido) || 0) - porCobrar : 0;
   // Precios de la lista del cliente para lo que está en la venta.
-  const idsVenta = lineas.map((l) => l.id).join(",");
+  // Con cantidades: el descuento por volumen depende del monto del pedido.
+  const idsVenta = lineas.map((l) => `${l.id}:${l.cantidad}`).join(",");
   useEffect(() => {
     if (!ficha || !idsVenta) return;
     let vivo = true;
-    preciosDeLista(idsVenta.split(","), ficha.listaId).then((p) => { if (vivo) setPreciosLista(p); });
+    const ls = idsVenta.split(",").map((x) => { const [id, c] = x.split(":"); return { id, cantidad: Number(c) }; });
+    preciosDeLista(ls, ficha.listaId).then((r) => { if (vivo) { setPreciosLista(r.precios); setVolumen(r.nivel); } });
     return () => { vivo = false; };
   }, [ficha, idsVenta]);
+  const vol = ficha && idsVenta ? volumen : null;
   const sinExistencia = lineas.filter((l) => l.cantidad > l.existencia);
 
   const cobrar = () => {
@@ -196,6 +201,13 @@ export function PuntoDeVenta({ inventario, categorias, terminales = [] }: { inve
             <div className="h-64 w-64 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: accesoQr }} />
             <p className="max-w-sm text-[14px] text-secundario">Abre su cuenta con sus puntos, pedidos y su código para recomendar. Sirve una sola vez y vence en 10 minutos.</p>
             <button type="button" onClick={() => setAccesoQr(null)} className="rounded-full bg-azul px-6 py-3 font-semibold text-white">Listo</button>
+          </div>
+        )}
+        {vol && (vol.puntos > 0 || vol.siguiente) && (
+          <div className="rounded-xl bg-[#E8F1FB] px-3 py-2 text-[13px] text-azul">
+            {vol.puntos > 0 && <p className="font-semibold">Descuento por volumen aplicado: −{Math.round(vol.puntos * 100)} puntos de margen (pedido de {mx(vol.desde)} + IVA o más).</p>}
+            {vol.siguiente && <p>Faltan {mx(Math.max(0, vol.siguiente.desde - vol.subtotal))} + IVA para −{Math.round(vol.siguiente.puntos * 100)} puntos.</p>}
+            {vol.manual && <p className="font-semibold text-amber-800">Pedido grande: pide precio especial al proveedor antes de cerrar.</p>}
           </div>
         )}
         {ficha && ficha.puntos > 0 && (

@@ -5,7 +5,7 @@ import { sql } from "@/lib/db";
 import { requerirInterno } from "@/lib/equipo";
 import { mover, sucursal } from "@/lib/inventario";
 import { sinIva, totalesVenta } from "@/lib/totales";
-import { preciosParaLista } from "@/lib/precios";
+import { preciosConVolumen } from "@/lib/precios";
 import { nuevoCodigoRecomendado, puedeCredito, puntosDe } from "@/lib/clientes";
 import { otorgarPuntos, paramLealtad } from "@/lib/lealtad";
 
@@ -71,7 +71,7 @@ export async function registrarVenta(v: Venta): Promise<{ error?: string; id?: s
       const prods = await tx<{ id: string; nombre: string; costo: number | null }[]>`
         select p.id, p.nombre, coalesce(p.costo_promedio, (select min(costo) from productos_proveedor where producto_id = p.id))::float costo
         from productos p where p.id = any(${ids}::uuid[])`;
-      const precios = await preciosParaLista(ids, ficha?.lista_precio_id ?? null, tx);
+      const { precios } = await preciosConVolumen(lineas.map((l) => ({ id: l.id, cantidad: num(l.cantidad) })), ficha?.lista_precio_id ?? null, tx);
       const mapa = new Map(prods.map((p) => [p.id, p]));
       const partidas = lineas.map((l) => {
         const p = mapa.get(l.id);

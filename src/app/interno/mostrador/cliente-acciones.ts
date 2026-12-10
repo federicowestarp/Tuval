@@ -4,7 +4,7 @@ import { sql } from "@/lib/db";
 import { requerirInterno } from "@/lib/equipo";
 import { estadoCuenta, puntosDe } from "@/lib/clientes";
 import { paramLealtad } from "@/lib/lealtad";
-import { preciosParaLista } from "@/lib/precios";
+import { preciosConVolumen, type NivelVolumen } from "@/lib/precios";
 
 export type InfoCliente = {
   id: string; nombre: string; telefono: string | null; rfc: string | null; lista: string | null; listaId: string | null;
@@ -25,10 +25,11 @@ export async function infoCliente(id: string): Promise<InfoCliente | null> {
   };
 }
 
-/** Precios (sin IVA) de la lista del cliente para los productos del carrito. */
-export async function preciosDeLista(productos: string[], listaId: string | null): Promise<Record<string, number | null>> {
+/** Precios (sin IVA) de la lista del cliente para el carrito, con el descuento por volumen que alcance el monto. */
+export async function preciosDeLista(lineas: { id: string; cantidad: number }[], listaId: string | null): Promise<{ precios: Record<string, number | null>; nivel: NivelVolumen | null }> {
   await requerirInterno("mostrador");
-  const ids = (productos ?? []).filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 200);
-  if (!ids.length) return {};
-  return Object.fromEntries(await preciosParaLista(ids, listaId && /^[0-9a-f-]{36}$/i.test(listaId) ? listaId : null));
+  const ls = (lineas ?? []).filter((x) => /^[0-9a-f-]{36}$/i.test(x.id) && Number(x.cantidad) > 0).slice(0, 200).map((x) => ({ id: x.id, cantidad: Number(x.cantidad) }));
+  if (!ls.length) return { precios: {}, nivel: null };
+  const r = await preciosConVolumen(ls, listaId && /^[0-9a-f-]{36}$/i.test(listaId) ? listaId : null);
+  return { precios: Object.fromEntries(r.precios), nivel: r.nivel };
 }

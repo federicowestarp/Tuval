@@ -18,6 +18,14 @@ export async function guardarMargenes(fd: FormData) {
     const base = pct(t(fd, "margen_base"));
     if (base !== undefined) await tx`update listas_precio set margen_base = ${base} where id = ${lista}`;
     await tx`update listas_precio set acumula_puntos = ${fd.get("acumula_puntos") === "on"} where id = ${lista}`;
+    if (fd.has("vol1_desde")) {
+      const monto = (k: string) => { const n = Number(t(fd, k).replace(/[$,\s]/g, "")); return n > 0 ? n : null; };
+      const pts = (k: string) => { const n = Number(t(fd, k).replace("%", "")); return n > 0 && n < 50 ? n / 100 : null; };
+      const piso = pct(t(fd, "margen_piso"));
+      await tx`update listas_precio set vol1_desde = ${monto("vol1_desde")}, vol1_puntos = ${pts("vol1_puntos")},
+                 vol2_desde = ${monto("vol2_desde")}, vol2_puntos = ${pts("vol2_puntos")}, manual_desde = ${monto("manual_desde")},
+                 margen_piso = ${piso ?? null} where id = ${lista}`;
+    }
     for (const [k, v] of fd.entries()) {
       if (!k.startsWith("cat_")) continue;
       const m = pct(String(v).trim()), cat = k.slice(4);

@@ -28,8 +28,11 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/p
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const dias = [30, 90, 365].includes(Number(sp.d)) ? Number(sp.d) : 90;
   const [listas, categorias, margenes, sinCosto, productos, cambiosCosto] = await Promise.all([
-    sql<{ id: string; nombre: string; descripcion: string | null; margen_base: number | null; con_precio: number; clientes: number; acumula_puntos: boolean }[]>`
+    sql<{ id: string; nombre: string; descripcion: string | null; margen_base: number | null; con_precio: number; clientes: number; acumula_puntos: boolean;
+           vol1_desde: number | null; vol1_puntos: number | null; vol2_desde: number | null; vol2_puntos: number | null; manual_desde: number | null; margen_piso: number | null }[]>`
       select l.id, l.nombre, l.descripcion, l.margen_base::float margen_base, l.acumula_puntos,
+             l.vol1_desde::float vol1_desde, l.vol1_puntos::float vol1_puntos, l.vol2_desde::float vol2_desde, l.vol2_puntos::float vol2_puntos,
+             l.manual_desde::float manual_desde, l.margen_piso::float margen_piso,
              (select count(*)::int from precios p where p.lista_id = l.id) con_precio,
              (select count(*)::int from clientes c where c.lista_precio_id = l.id) clientes
       from listas_precio l where l.activa order by (l.nombre = 'Público') desc, l.nombre`,
@@ -81,6 +84,20 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/p
                 return <li key={c.id} className="flex items-center justify-between gap-2 py-1">{c.nombre}<input name={`cat_${c.id}`} defaultValue={v != null ? Math.round(v * 1000) / 10 : ""} placeholder={l.margen_base != null ? `${Math.round(l.margen_base * 1000) / 10}` : "%"} className="h-8 w-20 rounded-lg border border-linea px-2 text-right" /></li>;
               })}
             </ul>
+            {l.nombre !== "Público" && (
+              <fieldset className="space-y-1 rounded-xl bg-niebla p-3 text-[13px]">
+                <legend className="px-1 text-[13px] font-semibold">Descuento por volumen (pedido sin IVA)</legend>
+                {([["vol1", l.vol1_desde, l.vol1_puntos], ["vol2", l.vol2_desde, l.vol2_puntos]] as const).map(([k, d, p], i) => (
+                  <div key={k} className="flex items-center justify-between gap-2">Nivel {i + 1}: desde $
+                    <input name={`${k}_desde`} defaultValue={d ?? ""} inputMode="numeric" className="h-8 w-24 rounded-lg border border-linea px-2 text-right" />
+                    − <input name={`${k}_puntos`} defaultValue={p != null ? Math.round(p * 1000) / 10 : ""} placeholder="pts" className="h-8 w-14 rounded-lg border border-linea px-2 text-right" /> pts
+                  </div>
+                ))}
+                <label className="flex items-center justify-between gap-2">Cotización manual desde $<input name="manual_desde" defaultValue={l.manual_desde ?? ""} inputMode="numeric" className="h-8 w-24 rounded-lg border border-linea px-2 text-right" /></label>
+                <label className="flex items-center justify-between gap-2">Margen mínimo (piso) %<input name="margen_piso" defaultValue={l.margen_piso != null ? Math.round(l.margen_piso * 1000) / 10 : ""} className="h-8 w-14 rounded-lg border border-linea px-2 text-right" /></label>
+                <p className="text-secundario">Se aplica solo en mostrador a clientes con esta lista. Los puntos se restan al margen de cada producto, sin bajar del piso.</p>
+              </fieldset>
+            )}
             <button className="w-full rounded-full border border-azul px-4 py-2 font-semibold text-azul">Guardar y recalcular</button>
           </form>
         ))}
