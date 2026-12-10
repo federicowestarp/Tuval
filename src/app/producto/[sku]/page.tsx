@@ -6,7 +6,7 @@ import { Marco } from "@/components/marco/Marco";
 import { IconoCategoria } from "@/components/IconoCategoria";
 import { TarjetaArticulo } from "@/components/tienda/TarjetaProducto";
 import { SelectorMedidaFicha } from "@/components/tienda/SelectorMedidaFicha";
-import { describir } from "@/lib/variantes";
+import { describir, etiquetaAtributo, porUnidad } from "@/lib/variantes";
 import { BotonAgregarFicha } from "@/components/tienda/BotonAgregarFicha";
 import { Pastilla } from "@/components/ui";
 import { CATEGORIAS, esCategoria } from "@/lib/categorias";
@@ -17,8 +17,8 @@ export async function generateMetadata(props: PageProps<"/producto/[sku]">): Pro
   const { sku } = await props.params;
   const p = await productoPorSku(sku);
   if (!p) return { title: "Producto" };
-  const detalle = Object.values(p.atributos).join(" · ");
-  return { title: p.nombre, description: `${p.nombre}${detalle ? ` · ${detalle}` : ""}. Pídelo en Tuval y te lo llevamos a tu obra.` };
+  const detalle = p.descripcion?.replace(/\n/g, " ") || Object.values(p.atributos).join(" · ");
+  return { title: p.nombre, description: `${p.nombre}${detalle ? ` · ${detalle}` : ""}. Pídelo en Tuval y te lo llevamos a tu obra.`.slice(0, 300) };
 }
 
 /** Ficha de producto. Es también el destino de los QR de anaquel (tuval.mx/producto/SKU). */
@@ -70,13 +70,18 @@ async function Contenido({ params, searchParams }: Pick<PageProps<"/producto/[sk
           </div>
           <h1 className="mt-1 font-display text-[32px] font-semibold leading-tight sm:text-4xl">{p.nombre}</h1>
           <p className="mt-2 text-[13px] text-secundario">SKU {p.sku}</p>
+          {p.descripcion && (
+            <div className="mt-4 space-y-1.5 text-[15px] leading-relaxed text-tinta/80">
+              {p.descripcion.split("\n").map((d, i) => <p key={i}>{d}</p>)}
+            </div>
+          )}
           {medidas.length > 1 && (
             <SelectorMedidaFicha actual={p.sku} opciones={medidas.map((m, i) => ({ sku: m.sku, etiqueta: etiquetas[i], precio: m.precio }))} />
           )}
           {(Object.keys(p.atributos).length > 0 || p.sistema || p.materiales.length > 0) && (
             <dl className="mt-6 divide-y divide-linea rounded-[20px] bg-niebla px-5">
               {Object.entries(p.atributos).map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">{(k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, " ").replace(/\btuberia\b/i, "tubería")}</dt><dd className="font-medium">{v}</dd></div>
+                <div key={k} className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">{etiquetaAtributo(k)}</dt><dd className="font-medium">{v}</dd></div>
               ))}
               {p.materiales.length > 0 && <div className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">{p.categoria_id === "herramienta" && !["Seguridad", "Jardinería", "Uso general"].includes(p.materiales[0]) ? "Para" : "Material"}</dt><dd className="text-right font-medium">{p.materiales.join(", ")}</dd></div>}
               {p.sistema && <div className="flex justify-between gap-4 py-3 text-[15px]"><dt className="text-secundario">Línea</dt><dd className="text-right font-medium">{p.sistema}</dd></div>}
@@ -86,8 +91,8 @@ async function Contenido({ params, searchParams }: Pick<PageProps<"/producto/[sk
           <div className="mt-6">
             {p.precio != null ? (
               <>
-                <p className="font-display text-4xl font-semibold tracking-[-0.02em]">{formatoMoneda(p.precio)}</p>
-                <p className="text-[13px] text-secundario">Más IVA · {formatoMoneda(p.precio * (1 + IVA))} con IVA</p>
+                <p className="font-display text-4xl font-semibold tracking-[-0.02em]">{formatoMoneda(p.precio * (1 + IVA))}</p>
+                <p className="text-[13px] text-secundario">{porUnidad(p.unidad, p.atributos) ? `${porUnidad(p.unidad, p.atributos)} · ` : ""}IVA incluido · {formatoMoneda(p.precio)} + IVA</p>
               </>
             ) : (
               <p className="text-[17px] text-secundario">Precio a confirmar</p>

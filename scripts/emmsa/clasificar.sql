@@ -3,12 +3,7 @@
 insert into categorias (id, nombre, orden) values ('riego', 'Riego', 7) on conflict (id) do nothing;
 update categorias set nombre = 'Herramienta y consumibles' where id = 'herramienta';
 
--- 0. Limpieza de nombres de cementos E-Z Weld ("202 PVC : transparente secado: rápido").
-update productos set
-  nombre = 'Cemento ' || regexp_replace(regexp_replace(nombre, '\s*:\s*secado:\s*', ', secado ', 'g'), '\s*:\s*', ' ', 'g'),
-  atributos = jsonb_set(atributos, '{color}', to_jsonb((select upper(left(c,1)) || lower(substr(c,2)) from (select regexp_replace(regexp_replace(atributos->>'color', '^\s*:\s*', ''), '\s*secado:\s*', ', secado ', 'i') c) x)))
-where sistema = 'CEMENTOS E-Z WELD' and nombre ~ ':';
-update productos set nombre = replace(nombre, ' secado ', ', secado ') where sistema = 'CEMENTOS E-Z WELD' and nombre like '% secado %' and nombre not like '%, secado%';
+-- 0. (Los nombres de cementos ya salen limpios del lector del PDF: color, secado y tipo deducido.)
 
 create temp table c0 as select id, categoria_id antes from productos where origen = 'emmsa-lista';
 

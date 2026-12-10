@@ -4,6 +4,7 @@ Uso: python3 -I leer_emmsa.py salida/ parte1.pdf [parte2.pdf ...]
 Cada recuadro del PDF es una familia: título, atributos (extremos, tramo, color), tabla CÓDIGO/MEDIDA/PRECIO[/MT]/CMP,
 foto y logo de marca. La foto se comparte entre todas las medidas de la familia.
 """
+import math
 import csv, hashlib, io, json, os, re, sys
 import pdfplumber
 
@@ -165,8 +166,17 @@ MARCAS_LOGO = json.load(open(RUTA_MARCAS)) if os.path.exists(RUTA_MARCAS) else {
 
 ACRONIMOS = {"PVC", "CPVC", "PP", "PPR", "PEAD", "HDPE", "PEX", "CEM", "RH", "RM", "ESP", "IPS", "LD", "QTA", "EPDM", "PSI", "DWV", "CTS",
              "NPT", "SCI", "UL", "FM", "ABS", "CED", "C40", "C80", "C900", "BUNA-N", "FT", "MT", "AC", "TQ"}
+# Nombres tal como los escribe el proveedor (en mayúsculas), como pidió Tuval. MAYUS = False vuelve a "Tee reducida (CEMxCEMxRH)".
+MAYUS = True
+
+def parte(t):
+    """Pedazo del nombre (color, extremos, tramo…) con el mismo estilo que el título."""
+    return t.upper() if MAYUS else t.lower()
+
 def bonito(t):
-    """'TEE REDUCIDA (CEMxCEMxRH)' -> 'Tee reducida (CEMxCEMxRH)'; respeta siglas y medidas."""
+    """'TEE REDUCIDA (CEMxCEMxRH)' -> 'Tee reducida (CEMxCEMxRH)'; respeta siglas y medidas. Con MAYUS, solo limpia."""
+    if MAYUS:
+        return re.sub(r"^[^\wÁÉÍÓÚÑáéíóúñ¿¡\"]+", "", re.sub(r"\s+", " ", t)).strip().upper()
     out = []
     for i, w in enumerate(t.split()):
         limpio = re.sub(r"[^\wÁÉÍÓÚÑáéíóúñ-]", "", w).upper()
@@ -176,6 +186,68 @@ def bonito(t):
             out.append(w.lower())
     r = re.sub(r"^[^\wÁÉÍÓÚÑáéíóúñ¿¡\"]+", "", " ".join(out))
     return r[:1].upper() + r[1:]
+
+RUIDO = re.compile(r"^(C[ÓO]DIGO|DESCUENTO|CMP|LISTA DE PRECIOS|VOLVER|FAVOR|NOTA\b|PRECIOS? (SUJETOS|EN)|[A-Z]?\d?$)", re.I)
+
+def etiquetas_legibles(a):
+    """'COLOR: Transparente SECADO: Rápido' -> 'Color: transparente · Secado: rápido'."""
+    partes = re.split(r"\b([A-ZÁÉÍÓÚÑ]{4,}(?: [A-ZÁÉÍÓÚÑ]{2,})?)\s*:\s*", a)
+    if len(partes) < 3:
+        return a
+    out = [partes[0].strip()] if partes[0].strip() else []
+    for k, v in zip(partes[1::2], partes[2::2]):
+        v = v.strip()
+        out.append(f"{k.capitalize()}: {v[:1].lower() + v[1:] if not v[:2].isupper() else v}")
+    return " · ".join(out)
+
+def largo_de_venta(textos):
+    """Largo en metros con que se vende lo que el PDF cotiza por metro: ("tramo", 6.0) o ("rollo", 15.24); None si no lo dice.
+    Formas del PDF: "TRAMOS 6 METROS", "tramos de 3.0 metros", "(Cem, 3.05 mts)", "TRAMOS 15 FT (4.57 mts.)", "(R-15.24 mts)",
+    "(Rollo de 18.29 mts)"."""
+    t = " ".join(textos).upper()
+    if "IRREGULAR" in t:
+        return None
+    m = re.search(r"\(\s*(?:R-|ROLLO DE\s*)([\d.]+)\s*MTS?", t)
+    if m:
+        return ("rollo", float(m.group(1)))
+    m = re.search(r"TRAMOS?\s*(?:DE\s*)?([\d.]+)\s*(?:FT|PIES)\s*\(\s*([\d.]+)\s*MTS?", t)
+    if m:
+        return ("tramo", float(m.group(2)))
+    m = re.search(r"TRAMOS?\s*(?:DE\s*)?([\d.]+)\s*(M|MT|MTS|METROS?|PIES|FT)\b", t)
+    if m:
+        v = float(m.group(1))
+        return ("tramo", round(v * 0.3048, 2) if m.group(2) in ("PIES", "FT") else v)
+    m = re.search(r"\(\s*CEM,\s*([\d.]+)\s*MTS?", t)
+    if m:
+        return ("tramo", float(m.group(1)))
+    return None
+
+def describir_bloque(lineas_attr, titulo=""):
+    """Texto descriptivo del recuadro (los renglones entre el título y la tabla), en párrafos.
+    Un renglón que empieza en minúscula continúa el anterior (el PDF corta las frases)."""
+    parrafos = []
+    for a in lineas_attr:
+        a = re.sub(r"\s+", " ", a).strip()
+        if len(a) < 3 or RUIDO.match(a) or re.fullmatch(r"[\W\d]+", a):
+            continue
+        if titulo and set(re.findall(r"\w+", a.upper())) <= set(re.findall(r"\w+", titulo.upper())):
+            continue  # repite el título
+        a = etiquetas_legibles(a)
+        if parrafos and (a[0].islower() or a[0] in "(,;" or parrafos[-1].endswith((",", " y", " de", " para", " con"))):
+            parrafos[-1] += " " + a
+        else:
+            parrafos.append(a)
+    return "\n".join(parrafos)
+
+# Títulos que son solo un modelo ("ABS 773", "PVC 705 GRIS"): se les antepone el tipo de producto, para catalogar y buscar mejor.
+TIPOS = r"CEMENTO|PRIMER|LIMPIADOR|LUBRICANTE|SELLADOR|APLICADOR|PASTA|SOLDADURA|PEGAMENTO|ADHESIVO|LIQUIDO|LÍQUIDO|KIT"
+def con_tipo(titulo, seccion, descripcion):
+    t = titulo.upper()
+    if seccion.upper().startswith("CEMENTOS") and not re.search(r"\b(" + TIPOS + r")", t):
+        d = descripcion.upper()
+        tipo = "PRIMER" if "PRIMER" in d[:60] else "LIMPIADOR" if "LIMPIADOR" in d[:60] else "CEMENTO"
+        return f"{tipo} {titulo}"
+    return titulo
 
 productos, avisos = [], []
 cmp_fabricacion = {}
@@ -210,7 +282,7 @@ for ruta_pdf in pdfs:
                     actual["titulo"] = limpiar_titulo(actual["titulo"] + " " + t)  # título en dos renglones
                     continue
                 if es_titulo(l):
-                    actual = {"titulo": limpiar_titulo(t), "top": l["top"], "attrs": [], "cols": None, "filas": [], "fin": None, "pend": [], "sub": None, "subtop": None}
+                    actual = {"titulo": limpiar_titulo(t), "top": l["top"], "attrs": [], "cols": None, "filas": [], "fin": None, "pend": [], "sub": None, "subtop": None, "previas": []}
                     bloques.append(actual)
                     continue
                 if actual is None:
@@ -219,7 +291,7 @@ for ruta_pdf in pdfs:
                 if re.search(r"\b(C[ÓO]DIGO|CLAVE)\b", tu) and "PRECIO" in tu:
                     # Subtítulo de la tablita (p. ej. "SOLENOIDE 9 V" dentro del bloque ACCESORIOS): el renglón justo arriba.
                     cand = [x for x in actual["pend"] if 0 < l["top"] - x["top"] < 24 and not ATRIBUTO.match(x["texto"])
-                            and x["texto"].strip().upper() != actual["titulo"].upper() and re.search(r"[A-Za-zÁÉÍÓÚÑ]{3}", x["texto"])]
+                            and x["texto"].strip().upper() != actual["titulo"].upper() and not x["texto"].strip()[:1].islower() and re.search(r"[A-Za-zÁÉÍÓÚÑ]{3}", x["texto"])]
                     actual["sub"] = limpiar_titulo(cand[-1]["texto"]) if cand else None
                     actual["subtop"] = l["top"]
                     actual["pend"] = []
@@ -242,6 +314,7 @@ for ruta_pdf in pdfs:
                     actual["cols"] = cols
                     continue
                 if actual["cols"] is None:
+                    actual["previas"].append(t)
                     if not l["negrita"] or l["tam"] < 9.5:
                         actual["attrs"].append(t)
                     actual["pend"].append(l)
@@ -325,19 +398,27 @@ for ruta_pdf in pdfs:
                     if mt:
                         v = float(mt.group(1))
                         attrs["tramo_m"] = str(round(v * 0.3048, 2) if mt.group(2).upper() in ("PIES", "FT") else v)
-                    if re.search(r"^COLOR", a, re.I): attrs["color"] = re.sub(r"^COLOR\s*", "", a, flags=re.I).title()
+                    if re.search(r"^COLOR", a, re.I):
+                        c = re.sub(r"\s*secado\s*:\s*", ", secado ", re.sub(r"^COLOR\s*:?\s*", "", a, flags=re.I), flags=re.I).strip(" ,:")
+                        attrs["color"] = c[:1].upper() + c[1:].lower()
                     mm = re.match(r"^(TUBER[IÍ]A|MATERIAL)\s*:\s*(.+)$", a, re.I)
                     if mm: attrs["para_tuberia"] = mm.group(2).strip()
                 es_tubo = cat_pag == "tuberia" or titulo.upper().startswith("TUBER")
+                # Subtítulos que irán en el nombre (varias tablitas o título genérico) no son descripción.
+                subs0 = {f["sub"] for f in b["filas"] if f.get("sub")}
+                gen0 = re.match(r"^(ACCESORIOS|MISCEL[AÁ]NEOS|SENSORES|CONTROLADORES|BOQUILLAS|VARIOS|OTROS|REFACCIONES|KITS?)\b", titulo_sin_marca.upper())
+                excluir = subs0 if (len(subs0) > 1 or (gen0 and subs0)) else set()
+                descripcion = describir_bloque([a for a in b["attrs"] if limpiar_titulo(a) not in excluir], titulo)
+                titulo_sin_marca = con_tipo(titulo_sin_marca, seccion, descripcion)
                 partes_nombre = [bonito(titulo_sin_marca)]
                 norm = lambda x: set(re.sub(r"C[EÉ]DULA\s*", "C", x.upper()).split())
                 es_sistema = re.match(r"^(TUBER|CONEXI)", seccion.upper()) is not None
                 if es_sistema and material and not norm(material) <= norm(titulo_sin_marca):
                     partes_nombre.append(bonito(material) if material.isupper() and not re.search(r"\d", material) else material)
-                if attrs.get("extremos") and es_tubo: partes_nombre.append(attrs["extremos"].lower())
-                if attrs.get("tramo_m") and es_tubo: partes_nombre.append(f"tramo {attrs['tramo_m'].rstrip('0').rstrip('.')} m")
-                if marca and es_tubo: partes_nombre.append(marca)
-                if attrs.get("color"): partes_nombre.append(attrs["color"].lower())
+                if attrs.get("extremos") and es_tubo: partes_nombre.append(parte(attrs["extremos"]))
+                if attrs.get("tramo_m") and es_tubo: partes_nombre.append(parte(f"tramo {attrs['tramo_m'].rstrip('0').rstrip('.')} m"))
+                if marca and es_tubo: partes_nombre.append(parte(marca) if MAYUS else marca)
+                if attrs.get("color"): partes_nombre.append(parte(attrs["color"]))
                 # Subtítulos: van al nombre (y separan familias) si el bloque trae varias tablitas distintas o un título genérico;
                 # si no, son una nota del bloque ("150 PSI", "Inyectada") y quedan como atributo.
                 subs_b = {f["sub"] for f in b["filas"] if f.get("sub")}
@@ -355,22 +436,39 @@ for ruta_pdf in pdfs:
                     sub = [bonito(f["sub"])] if f.get("sub") else []
                     # Título genérico ("ACCESORIOS CONDUIT - TIPO PESADO"): el subtítulo es el artículo y el resto del título lo acompaña.
                     resto_t = re.sub(r"^(ACCESORIOS|MISCEL[AÁ]NEOS|SENSORES|CONTROLADORES|BOQUILLAS|VARIOS|OTROS|REFACCIONES|KITS?)\b[\s-]*", "", titulo_sin_marca, flags=re.I).strip()
-                    base = (sub + ([bonito(resto_t).lower()] if resto_t else [])) if (sub and generico) else partes_nombre[:1] + sub
+                    base = (sub + ([parte(bonito(resto_t))] if resto_t else [])) if (sub and generico) else partes_nombre[:1] + sub
                     nombre = " ".join(base + partes_nombre[1:] + ([f["desc"]] if f["desc"] else []) + ([f["medida"]] if f["medida"] else []))
                     nombre = re.sub(r"\s+", " ", nombre).strip()
                     at = dict(attrs)
                     if f["medida"]: at["medida"] = f["medida"]
                     for k, v in (f.get("extras") or {}).items(): at[k] = v
+                    # Precio por metro pero se vende por tramo o rollo completo: unidad, costo y CMP pasan a tramo/rollo.
+                    unidad, costo, cmp_v = ("metro" if b.get("por_metro") else "pieza"), f["precio"], f["cmp"]
+                    largo = largo_de_venta([titulo] + b["previas"]) if b.get("por_metro") else None
+                    if largo:
+                        # Se vende por pieza: un tubo de 6 m es 1 pieza; la descripción dice el largo.
+                        unidad, costo = "pieza", round(f["precio"] * largo[1], 2)
+                        at[f"{largo[0]}_m"] = f"{largo[1]:g}"
+                        at.pop("tramo_m", None) if largo[0] == "rollo" else None
+                        if cmp_v:
+                            cmp_v = str(max(1, math.ceil(float(cmp_v.replace(",", "")) / largo[1])))
+                        if not re.search(r"\b(TRAMOS?|ROLLO|R-)\b|MTS", nombre.upper()):
+                            nombre = f"{nombre} {parte(f'{largo[0]} {largo[1]:g} m')}" if not f["medida"] else \
+                                nombre[: len(nombre) - len(f["medida"])].rstrip() + f" {parte(f'{largo[0]} {largo[1]:g} m')} {f['medida']}"
+                    desc_p = descripcion
+                    if largo:
+                        frase = f"Tubo de {largo[1]:g} m; se vende por pieza." if largo[0] == "tramo" else f"Rollo de {largo[1]:g} m; se vende completo."
+                        desc_p = frase + ("\n" + descripcion if descripcion else "")
                     productos.append({
                         "sku": f"EM-{f['codigo'].upper()}",
-                        "nombre": nombre,
+                        "nombre": re.sub(r"\s+", " ", re.sub(r"\s*EXTREMOS?:?\s*[A-ZÁÉÍÓÚÑ\-]+", "", nombre)).strip(),
                         "categoria": cat_pag or "",
-                        "unidad": "metro" if b.get("por_metro") else "pieza",
+                        "unidad": unidad,
                         "marca": marca or "",
                         "proveedor": "Emmsa",
                         "sku_proveedor": f["codigo"].upper(),
-                        "costo": f"{f['precio']:.2f}",
-                        "cmp": f["cmp"],
+                        "costo": f"{costo:.2f}",
+                        "cmp": cmp_v,
                         "sistema": material,
                         "familia": titulo + (f" | {f['sub']}" if f.get("sub") else ""),
                         "imagen": b["foto_sub"].get(f.get("subtop")) or b["foto"] or "",
@@ -378,6 +476,7 @@ for ruta_pdf in pdfs:
                         "marca_logo": (b["logo"] or "") if (b.get("logo_clave") or "") in MARCAS_LOGO else "",
                         "logo_clave": b.get("logo_clave") or "",
                         "atributos": json.dumps(at, ensure_ascii=False),
+                        "descripcion": desc_p,
                         "pagina": f"{os.path.basename(ruta_pdf)}:{np_}",
                         "revisar": "medida" if f.get("revisar") else ("descuento" if b.get("insignia") else ""),
                         "codigo_descuento": b.get("descuento") or "",
@@ -400,6 +499,25 @@ for p in productos:
     if t:
         p["nombre"] = p["nombre"].replace(bonito(base), bonito(t), 1) if bonito(base) in p["nombre"] else p["nombre"]
         p["familia"] = t + (f" | {resto}" if resto else "")
+# Dos recuadros con el mismo título en la misma página (PRIMER P68 claro y morado): se separan por lo primero
+# que dice su descripción ("Claro", "Morado"), en el nombre y en la familia.
+por_familia = {}
+for p in productos:
+    por_familia.setdefault((p["pagina"], p["familia"]), []).append(p)
+for (pag, fam), ps in por_familia.items():
+    primeras = {(p["descripcion"].split("\n")[0].split(",")[0].strip()) for p in ps}
+    if len(primeras) < 2:
+        continue
+    for p in ps:
+        seg = p["descripcion"].split("\n")[0].split(",")[0].strip()[:25]
+        if not seg:
+            continue
+        seg_n = parte(seg) if MAYUS else seg.lower()
+        base = fam.partition(" | ")[0].upper()
+        p["nombre"] = p["nombre"].replace(base, f"{base} {seg_n}", 1) if base in p["nombre"].upper() and base in p["nombre"] \
+            else re.sub(r"(\s+\S+)$", f" {seg_n}\\1", p["nombre"], count=1)
+        p["familia"] = f"{fam} | {seg}"
+
 for p in productos:
     if not p["cmp"] and p["sku_proveedor"] in cmp_fabricacion:
         p["cmp"] = cmp_fabricacion[p["sku_proveedor"]]
@@ -413,7 +531,7 @@ for p in productos:
 productos = unicos
 
 campos = ["sku", "nombre", "categoria", "unidad", "marca", "proveedor", "sku_proveedor", "costo", "cmp", "vigencia", "sistema",
-          "familia", "imagen", "marca_logo", "logo_clave", "codigo_descuento", "insignia", "atributos", "pagina", "revisar"]
+          "familia", "descripcion", "imagen", "marca_logo", "logo_clave", "codigo_descuento", "insignia", "atributos", "pagina", "revisar"]
 with open(os.path.join(salida, "emmsa.csv"), "w", newline="", encoding="utf-8") as f:
     w = csv.DictWriter(f, fieldnames=campos)
     w.writeheader()

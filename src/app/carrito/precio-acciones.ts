@@ -6,7 +6,7 @@ import { cuentaActual } from "@/lib/sesion";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type PrecioCliente = { lista?: string; publico?: number; tuyo?: number; puntos?: number; error?: string };
+export type PrecioCliente = { lista?: string; publico?: number; tuyo?: number; puntos?: number; sinPrecio?: number; error?: string };
 
 /**
  * Carrito: precio con la lista del cliente (plomero, constructora) — por su código y celular, o porque la cuenta ya está ligada.
@@ -22,11 +22,16 @@ export async function precioCliente(lineasIn: { id: string; cantidad: number }[]
   } else {
     const cuenta = await cuentaActual();
     lista = cuenta ? await listaDeCuenta(cuenta.id) : null;
-    if (!lista) return {};
+  }
+  const ids = lineas.map((l) => l.id);
+  const suma = (m: Map<string, number | null>) => Math.round(lineas.reduce((s, l) => s + (m.get(l.id) ?? 0) * l.cantidad, 0) * 100) / 100;
+  if (!lista) {
+    // Sin lista especial: total a precio público (para el botón "Enviar pedido").
+    if (lineas.length === 0) return {};
+    const publico = await preciosParaLista(ids, null);
+    return { publico: suma(publico), sinPrecio: lineas.filter((l) => publico.get(l.id) == null).length };
   }
   if (lineas.length === 0) return { lista: lista.lista };
-  const ids = lineas.map((l) => l.id);
   const [publico, { precios, nivel }] = await Promise.all([preciosParaLista(ids, null), preciosConVolumen(lineas, lista.listaId)]);
-  const suma = (m: Map<string, number | null>) => Math.round(lineas.reduce((s, l) => s + (m.get(l.id) ?? 0) * l.cantidad, 0) * 100) / 100;
-  return { lista: lista.lista, publico: suma(publico), tuyo: suma(precios), puntos: nivel?.puntos ?? 0 };
+  return { lista: lista.lista, publico: suma(publico), tuyo: suma(precios), puntos: nivel?.puntos ?? 0, sinPrecio: lineas.filter((l) => precios.get(l.id) == null).length };
 }

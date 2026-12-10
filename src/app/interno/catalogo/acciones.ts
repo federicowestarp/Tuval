@@ -96,13 +96,13 @@ export async function importarCatalogo(_prev: ResultadoImportacion, fd: FormData
     for (let i = 0; i < ps.length; i += 500) {
       const l = ps.slice(i, i + 500);
       const res = await tx<{ id: string; sku: string }[]>`
-        insert into productos (sku, nombre, categoria_id, unidad, atributos, sat_clave_prod_serv, sat_clave_unidad, origen, marca, sistema, familia, familia_orden)
-        select sku, nombre, cat, unidad, atr::jsonb, sat, satu, ${origen}, marca, sis, case when fam is null then null else ${origen} || '|' || fam end, ord::int
+        insert into productos (sku, nombre, categoria_id, unidad, atributos, sat_clave_prod_serv, sat_clave_unidad, origen, marca, sistema, familia, familia_orden, descripcion)
+        select sku, nombre, cat, unidad, atr::jsonb, sat, satu, ${origen}, marca, sis, case when fam is null then null else ${origen} || '|' || fam end, ord::int, des
         from unnest(${l.map((p) => p.sku)}::text[], ${l.map((p) => p.nombre)}::text[], ${l.map((p) => p.categoria)}::text[],
                     ${l.map((p) => p.unidad)}::text[], ${l.map((p) => JSON.stringify(p.atributos))}::text[],
                     ${l.map((p) => p.satClave)}::text[], ${l.map((p) => p.satUnidad)}::text[], ${l.map((p) => p.marca)}::text[],
-                    ${l.map((p) => p.sistema)}::text[], ${l.map((p) => p.familia)}::text[], ${l.map((_, j) => String(i + j))}::text[])
-             as t(sku, nombre, cat, unidad, atr, sat, satu, marca, sis, fam, ord)
+                    ${l.map((p) => p.sistema)}::text[], ${l.map((p) => p.familia)}::text[], ${l.map((_, j) => String(i + j))}::text[], ${l.map((p) => p.descripcion ?? null)}::text[])
+             as t(sku, nombre, cat, unidad, atr, sat, satu, marca, sis, fam, ord, des)
         on conflict (sku) do update set
           nombre = excluded.nombre, categoria_id = excluded.categoria_id, unidad = excluded.unidad,
           atributos = excluded.atributos, marca = excluded.marca, origen = excluded.origen,
@@ -110,6 +110,7 @@ export async function importarCatalogo(_prev: ResultadoImportacion, fd: FormData
           sat_clave_unidad = coalesce(excluded.sat_clave_unidad, productos.sat_clave_unidad),
           sistema = coalesce(excluded.sistema, productos.sistema),
           familia = coalesce(excluded.familia, productos.familia), familia_orden = coalesce(excluded.familia_orden, productos.familia_orden),
+          descripcion = coalesce(excluded.descripcion, productos.descripcion),
           activo = true
         returning id, sku`;
       res.forEach((x) => ids.set(x.sku, x.id));
@@ -192,6 +193,21 @@ export async function desactivarOrigen(fd: FormData) {
   const origen = String(fd.get("origen") ?? "");
   if (!ORIGEN.test(origen)) return;
   await sql`update productos set activo = false where origen = ${origen}`;
+  revalidatePath("/interno/catalogo");
+  revalidatePath("/tienda");
+}
+
+/** Secciones que se ven en la página web: las marcadas quedan visibles, las demás se apagan. */
+export async function guardarSeccionesWeb(fd: FormData) {
+  await requerirInterno("admin");
+  const todas = fd.getAll("seccion").map(String).filter((x) => x.length > 0 && x.length <= 80);
+  const visibles = new Set(fd.getAll("visible").map(String));
+  if (!todas.length) return;
+  await sql`
+    insert into secciones_web (sistema, visible, actualizado_en)
+    select s, s = any(${[...visibles]}::text[]), now() from unnest(${todas}::text[]) s
+    on conflict (sistema) do update set visible = excluded.visible, actualizado_en = now()
+    where secciones_web.visible <> excluded.visible`;
   revalidatePath("/interno/catalogo");
   revalidatePath("/tienda");
 }

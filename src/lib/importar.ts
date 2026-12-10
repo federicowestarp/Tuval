@@ -27,6 +27,8 @@ export type ProductoImportado = {
   codigoDescuento: string | null;
   /** Clave de familia: las medidas de un mismo artículo se agrupan en una tarjeta. */
   familia: string | null;
+  /** Texto descriptivo del producto (ficha y resumen en la tarjeta). */
+  descripcion?: string | null;
   /** Nombre del archivo de foto (se sube junto con el CSV) y del logo de la marca. */
   imagen: string | null;
   marcaLogo: string | null;
@@ -116,6 +118,8 @@ export function normalizarRenglon(r: Record<string, string>): ProductoImportado 
     sistema: sistemaDe(g("sistema", "linea")),
     cmp: num(g("cmp", "minimo", "cantidad_minima")),
     codigoDescuento: g("codigo_descuento", "descuento").trim().toUpperCase().slice(0, 10) || null,
+    // "descripcion" también sirve como nombre en otros archivos; aquí solo cuenta si además viene "nombre".
+    descripcion: !vacio(r["nombre"] ?? "") && !vacio(r["descripcion"] ?? "") ? r["descripcion"].trim().slice(0, 2000) : null,
     familia: g("familia").trim() ? [g("pagina").trim(), g("familia").trim()].filter(Boolean).join("|").slice(0, 200) : null,
     vigencia: /^\d{4}-\d{2}-\d{2}$/.test(vig) ? vig : null,
     imagen: archivo(g("imagen", "foto")),

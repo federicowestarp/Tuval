@@ -5,13 +5,13 @@ import { useState, type ReactNode } from "react";
 import { useCarrito } from "@/components/carrito/CarritoProvider";
 import { IconoCategoria } from "@/components/IconoCategoria";
 import { IconoMas, IconoMenos } from "@/components/Iconos";
-import { formatoMoneda } from "@/lib/catalogo-formato";
+import { conIva, formatoMoneda } from "@/lib/catalogo-formato";
 import { CATEGORIAS, esCategoria } from "@/lib/categorias";
-import { describir, yaDice, type Variante } from "@/lib/variantes";
+import { describir, porUnidad, yaDice, type Variante } from "@/lib/variantes";
 
 type Props = {
   id: string; sku: string; nombre: string; unidad: string; categoria: string;
-  atributos: Record<string, string>; precio: number | null; imagen?: string | null;
+  atributos: Record<string, string>; precio: number | null; imagen?: string | null; resumen?: string | null;
   /** Para un artículo con varias medidas: nombre y detalle del artículo, y el selector de medida. */
   titulo?: string; detalleTexto?: string; selector?: ReactNode;
 };
@@ -21,25 +21,27 @@ export function TarjetaProducto(p: Props) {
   const { lineas, agregar, cambiar } = useCarrito();
   const enCarrito = lineas.find((l) => l.id === p.id)?.cantidad ?? 0;
   // Sin repetir valores ni lo que ya dice el nombre (la medida suele venir en dos columnas y en el nombre).
-  const detalle = p.detalleTexto ?? [...new Set(Object.values(p.atributos).filter(Boolean))].filter((v) => !yaDice(p.titulo ?? p.nombre, v)).join(" · ");
+  const detalle = p.detalleTexto ?? p.resumen ?? [...new Set(Object.values(p.atributos).filter(Boolean))].filter((v) => !yaDice(p.titulo ?? p.nombre, v)).join(" · ");
   const categoria = CATEGORIAS.find((c) => c.id === p.categoria)?.nombre;
 
   return (
     <article className="flex flex-col rounded-[20px] bg-niebla p-3">
-      <Link href={`/producto/${encodeURIComponent(p.sku)}`} className="flex aspect-square items-center justify-center rounded-2xl bg-white text-azul">
+      <Link href={`/producto/${encodeURIComponent(p.sku)}`} className="relative flex aspect-square shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white text-azul">
         {p.imagen
           // eslint-disable-next-line @next/next/no-img-element -- foto propia servida con caché pública
-          ? <img src={p.imagen} alt={p.nombre} loading="lazy" className="mix-blend-multiply h-full w-full rounded-2xl object-contain p-2" />
+          ? <img src={p.imagen} alt={p.nombre} loading="lazy" className="absolute inset-0 h-full w-full rounded-2xl object-contain p-2 mix-blend-multiply" />
           : esCategoria(p.categoria) ? <IconoCategoria categoria={p.categoria} className="h-12 w-12" /> : <span className="text-[13px] text-secundario">Sin foto</span>}
       </Link>
       <div className="flex flex-1 flex-col px-1 pb-1 pt-3">
         {categoria && <p className="text-[13px] text-secundario">{categoria}</p>}
         <h2 className="line-clamp-3 font-display text-[16px] font-semibold leading-snug" title={p.nombre}><Link href={`/producto/${encodeURIComponent(p.sku)}`} className="hover:text-azul">{p.titulo ?? p.nombre}</Link></h2>
         {detalle && <p className="mt-0.5 line-clamp-2 text-[13px] text-secundario">{detalle}</p>}
-        {p.selector}
-        <p className="mt-auto pt-3 font-display text-[22px] font-semibold tracking-[-0.02em]">
-          {p.precio != null ? formatoMoneda(p.precio) : <span className="font-sans text-[13px] font-normal tracking-normal text-secundario">Precio a confirmar</span>}
+        {/* Selector, precio y botón anclados abajo: alineados entre tarjetas aunque el nombre o el detalle midan distinto. */}
+        <div className="mt-auto">{p.selector}</div>
+        <p className="pt-3 font-display text-[22px] font-semibold tracking-[-0.02em]">
+          {p.precio != null ? formatoMoneda(conIva(p.precio)) : <span className="font-sans text-[13px] font-normal tracking-normal text-secundario">Precio a confirmar</span>}
         </p>
+        {p.precio != null && <p className="text-[12px] text-secundario">IVA incluido{porUnidad(p.unidad, p.atributos) ? ` · ${porUnidad(p.unidad, p.atributos)}` : ""}</p>}
         <div className="pt-3">
           {enCarrito === 0 ? (
             <button
@@ -68,7 +70,7 @@ export function TarjetaArticulo({ productos }: { productos: Variante[] }) {
   const [i, setI] = useState(inicial);
   if (productos.length === 1) {
     const v = productos[0];
-    return <TarjetaProducto id={v.id} sku={v.sku} nombre={v.nombre} unidad={v.unidad} categoria={v.categoria_id} atributos={v.atributos} precio={v.precio} imagen={v.imagen_url} />;
+    return <TarjetaProducto id={v.id} sku={v.sku} nombre={v.nombre} unidad={v.unidad} categoria={v.categoria_id} atributos={v.atributos} precio={v.precio} imagen={v.imagen_url} resumen={v.resumen} />;
   }
   const { etiquetas, comun, titulo } = describir(productos);
   const v = productos[i];

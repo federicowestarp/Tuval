@@ -6,7 +6,8 @@ import { requerirInterno } from "@/lib/equipo";
 import { NavegacionInterna } from "../Navegacion";
 import { FormCatalogo } from "./FormCatalogo";
 import { FotoProducto } from "./FotoProducto";
-import { desactivarOrigen } from "./acciones";
+import { desactivarOrigen, guardarSeccionesWeb } from "./acciones";
+import { CATEGORIAS } from "@/lib/categorias";
 
 
 // Importar miles de productos con fotos puede tardar más de lo normal.
@@ -47,6 +48,12 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/c
     from productos p
     left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')
     group by p.origen order by total desc`;
+  const secciones = await sql<{ sistema: string; categoria: string; n: number; visible: boolean }[]>`
+    select p.sistema, mode() within group (order by p.categoria_id) categoria, count(*)::int n, coalesce(bool_and(sw.visible), true) visible
+    from productos p left join secciones_web sw on sw.sistema = p.sistema
+    where p.activo and p.sistema is not null group by p.sistema order by 2, 1`;
+  const nombreCat = (id: string) => CATEGORIAS.find((c) => c.id === id)?.nombre ?? id;
+  const ocultos = secciones.filter((x) => !x.visible).reduce((t, x) => t + x.n, 0);
   return (
     <>
       <section className="rounded-[20px] bg-white p-5">
@@ -66,6 +73,31 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/c
             ))}
           </ul>
         )}
+      </section>
+      <section className="rounded-[20px] bg-white p-5">
+        <h2 className="font-semibold">Secciones en la página web</h2>
+        <p className="mt-1 text-[14px] text-secundario">
+          Todo el catálogo sigue en el sistema (mostrador, cotizaciones y pedir con lista lo encuentran). Lo que desmarques deja de verse al navegar y buscar en tuval.mx; la ficha sigue abriendo por liga o QR.
+          {ocultos > 0 && <> Hoy hay <strong>{ocultos.toLocaleString("es-MX")}</strong> productos ocultos.</>}
+        </p>
+        <form action={guardarSeccionesWeb} className="mt-3">
+          {[...new Set(secciones.map((x) => x.categoria))].map((cat) => (
+            <fieldset key={cat} className="mt-3">
+              <legend className="text-[13px] font-semibold text-secundario">{nombreCat(cat)}</legend>
+              <div className="mt-1 grid gap-x-4 sm:grid-cols-2">
+                {secciones.filter((x) => x.categoria === cat).map((x) => (
+                  <label key={x.sistema} className="flex items-center gap-2 py-1 text-[14px]">
+                    <input type="hidden" name="seccion" value={x.sistema} />
+                    <input type="checkbox" name="visible" value={x.sistema} defaultChecked={x.visible} />
+                    <span className={x.visible ? "" : "text-secundario line-through"}>{x.sistema}</span>
+                    <span className="text-[12px] text-secundario tabular-nums">{x.n}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+          <button className="mt-4 rounded-full bg-azul px-5 py-2 font-semibold text-white">Guardar secciones</button>
+        </form>
       </section>
       <section className="space-y-3 rounded-[20px] bg-white p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

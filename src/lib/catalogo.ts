@@ -10,17 +10,22 @@ export type Producto = {
   unidad: string;
   precio: number | null; // sin IVA; null = por confirmar
   imagen_url: string | null;
+  /** Primer renglón de la descripción del proveedor ("Negro, secado rápido, viscosidad media"). */
+  resumen?: string | null;
 };
 
 const escaparLike = (t: string) => t.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 export const POR_PAGINA = 48;
 
+/** El producto se lista en la página web (su sección no está apagada en Catálogo → Secciones en la página). */
+const EN_WEB = sql`not exists (select 1 from secciones_web sw where sw.sistema = p.sistema and not sw.visible)`;
+
 /**
  * Texto en el que se busca: nombre, SKU, atributos, sistema y marca, sin acentos, y con la cédula escrita
  * de todas las formas que usa la gente ("cédula 40" = "c40" = "ced40" = "sch40").
  */
-const PAJAR = sql`regexp_replace(unaccent(lower(p.nombre || ' ' || p.sku || ' ' || p.atributos::text || ' ' || coalesce(p.sistema, '') || ' ' || coalesce(p.marca, ''))),
+const PAJAR = sql`regexp_replace(unaccent(lower(p.nombre || ' ' || p.sku || ' ' || p.atributos::text || ' ' || coalesce(p.sistema, '') || ' ' || coalesce(p.marca, '') || ' ' || coalesce(p.descripcion, ''))),
   '\\m(cedula|ced|c|sch)[ .-]?(40|80|120)', ' c\\2 ced\\2 cedula\\2 sch\\2 cedula \\2 ', 'g')`;
 
 const NOMBRE = sql`regexp_replace(unaccent(lower(p.nombre || ' ' || coalesce(p.sistema, ''))),
@@ -53,11 +58,12 @@ export async function buscarProductos(q: string, categoria?: Categoria, pagina =
   const filas = await sql<(Producto & { clave: string; total: number })[]>`
     with m as (
       select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio,
+             nullif(split_part(p.descripcion, E'\n', 1), '') resumen,
              coalesce(p.familia, p.id::text) clave, p.familia_orden, ${relevancia} rel
       from productos p
       left join precios pr on pr.producto_id = p.id
         and pr.lista_id = (select id from listas_precio where nombre = 'Público')
-      where p.activo
+      where p.activo and ${EN_WEB}
         and ${categoria ? sql`p.categoria_id = ${categoria}` : sql`true`}
         and ${material ? sql`${material} = any(p.materiales)` : sql`true`}
         and ${filtroTexto}
@@ -67,7 +73,7 @@ export async function buscarProductos(q: string, categoria?: Categoria, pagina =
       order by 2, 3 desc, 4, 5, 1
       limit ${POR_PAGINA} offset ${desde}
     )
-    select m.id, m.sku, m.nombre, m.categoria_id, m.atributos, m.unidad, m.imagen_url, m.precio, m.clave, g.total
+    select m.id, m.sku, m.nombre, m.categoria_id, m.atributos, m.unidad, m.imagen_url, m.precio, m.resumen, m.clave, g.total
     from m join g using (clave)
     order by g.sin_precio, g.rel desc, g.sin_foto, g.nombre, g.clave, m.familia_orden nulls last, m.sku`;
   const grupos: GrupoProductos[] = [];
@@ -89,7 +95,7 @@ export async function materialesDe(categoria: Categoria): Promise<{ material: st
   const r = await sql<{ material: string; articulos: number }[]>`
     select m material, count(distinct coalesce(p.familia, p.id::text))::int articulos
     from productos p, unnest(p.materiales) m
-    where p.activo and p.categoria_id = ${categoria}
+    where p.activo and p.categoria_id = ${categoria} and ${EN_WEB}
     group by 1`;
   const i = (m: string) => { const k = ORDEN_MATERIALES.indexOf(m); return k < 0 ? 99 : k; };
   return r.sort((a, b) => i(a.material) - i(b.material));
@@ -148,12 +154,12 @@ export const IVA = 0.16;
 
 export { formatoMoneda } from "@/lib/catalogo-formato";
 
-type Ficha = Producto & { marca: string | null; marca_logo: string | null; sistema: string | null; existencia_prov: number; familia: string | null; materiales: string[] };
+type Ficha = Producto & { marca: string | null; marca_logo: string | null; sistema: string | null; existencia_prov: number; familia: string | null; materiales: string[]; descripcion: string | null };
 
 export async function productoPorSku(sku: string): Promise<Ficha | null> {
   if (!/^[A-Za-z0-9-]{1,60}$/.test(sku)) return null;
   const [p] = await sql<Ficha[]>`
-    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.marca, p.sistema, p.imagen_url, pr.precio, p.familia, p.materiales,
+    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.marca, p.sistema, p.imagen_url, pr.precio, p.familia, p.materiales, p.descripcion,
            (select m.logo_url from marcas m where lower(m.nombre) = lower(p.marca)) marca_logo,
            coalesce((select sum(cantidad) from existencias e where e.producto_id = p.id), 0) existencia_prov
     from productos p
@@ -169,7 +175,8 @@ export async function productoPorSku(sku: string): Promise<Ficha | null> {
 export async function gruposDe(claves: string[]): Promise<GrupoProductos[]> {
   if (claves.length === 0) return [];
   const filas = await sql<(Producto & { clave: string })[]>`
-    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio, coalesce(p.familia, p.id::text) clave
+    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio,
+           nullif(split_part(p.descripcion, E'\n', 1), '') resumen, coalesce(p.familia, p.id::text) clave
     from productos p
     left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')
     where p.activo and coalesce(p.familia, p.id::text) = any(${claves}::text[])
@@ -193,14 +200,14 @@ export async function relacionados(categoria: string, excluir: { id: string; fam
              bool_or(p.sistema is not distinct from ${sistema} and ${sistema}::text is not null) mismo, bool_and(pr.precio is null) sin_precio
       from productos p
       left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')
-      where p.activo and p.categoria_id = ${categoria} and coalesce(p.familia, p.id::text) <> ${excluir.familia ?? excluir.id}
+      where p.activo and ${EN_WEB} and p.categoria_id = ${categoria} and coalesce(p.familia, p.id::text) <> ${excluir.familia ?? excluir.id}
       group by 1
     ) x order by mismo desc, sin_precio, random() limit ${n}`;
   return gruposDe(claves.map((c) => c.clave));
 }
 
 export async function skusPublicos(limite = 5000): Promise<{ sku: string }[]> {
-  return sql<{ sku: string }[]>`select sku from productos where activo order by sku limit ${limite}`;
+  return sql<{ sku: string }[]>`select p.sku from productos p where p.activo and ${EN_WEB} order by p.sku limit ${limite}`;
 }
 
 /**
@@ -218,7 +225,7 @@ export async function herramientaPara(ids: string[], n = 4): Promise<(GrupoProdu
     from productos p
     left join mats m on m.m = any(p.materiales)
     left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')
-    where p.activo and p.categoria_id = 'herramienta'
+    where p.activo and p.categoria_id = 'herramienta' and ${EN_WEB}
       and (p.materiales && (select coalesce(array_agg(m), '{}') from mats)
            or p.sistema in (select sistema from base where sistema is not null))
     group by 1

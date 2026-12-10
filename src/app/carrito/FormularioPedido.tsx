@@ -6,7 +6,9 @@ import { PagarEnCaja } from "./PagarEnCaja";
 import { HerramientaSugerida } from "./HerramientaSugerida";
 import { CodigoCliente } from "./CodigoCliente";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { conIva, formatoMoneda } from "@/lib/catalogo-formato";
+import { precioCliente, type PrecioCliente } from "./precio-acciones";
 import Link from "next/link";
 import { useCarrito } from "@/components/carrito/CarritoProvider";
 import { TarjetaDireccion } from "@/components/TarjetaDireccion";
@@ -51,6 +53,17 @@ export function FormularioPedido({ direcciones, haySucursal, nombre, telefono, r
   const [comprobante, setComprobante] = useState(v.comprobante ?? "nota");
   const [modo, setModo] = useState(v.modo ?? "envio");
   const [dirId, setDirId] = useState(v.direccion_id ?? direcciones[0]?.id ?? "");
+  // Total estimado para el botón: lista del cliente (código o cuenta ligada) o público, con IVA.
+  const [base, setBase] = useState<PrecioCliente | null>(null);
+  const [conCodigo, setConCodigo] = useState<PrecioCliente | null>(null);
+  const claveTotal = lineas.filter((l) => !l.especial).map((l) => `${l.id}:${l.cantidad}`).join(",");
+  useEffect(() => {
+    const ls = claveTotal ? claveTotal.split(",").map((x) => { const [id, c] = x.split(":"); return { id, cantidad: Number(c) }; }) : [];
+    if (ls.length === 0) return;
+    let vivo = true;
+    precioCliente(ls).then((r) => { if (vivo) setBase(r); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [claveTotal]);
 
   if (lineas.length === 0 && adjuntos.length === 0) {
     return (
@@ -67,6 +80,10 @@ export function FormularioPedido({ direcciones, haySucursal, nombre, telefono, r
 
   const catalogo = lineas.filter((l) => !l.especial);
   const especiales = lineas.filter((l) => l.especial);
+  const p = catalogo.length ? conCodigo ?? base : null;
+  const total = p ? (p.tuyo ?? p.publico) : undefined;
+  const pendientes = (p?.sinPrecio ?? 0) + especiales.length + adjuntos.length;
+  const textoTotal = total != null && total > 0 ? ` · ${formatoMoneda(conIva(total))}${pendientes ? "*" : ""}` : "";
 
   return (
     <form action={accion} className="space-y-8 pb-28 md:pb-8">
@@ -116,7 +133,7 @@ export function FormularioPedido({ direcciones, haySucursal, nombre, telefono, r
             <input id="telefono" name="telefono" defaultValue={v.telefono ?? telefono} inputMode="tel" className={campo} autoComplete="tel" placeholder="10 dígitos" required />
           </div>
         </div>
-        <CodigoCliente lineas={catalogo.map((l) => ({ id: l.id, cantidad: l.cantidad }))} listaCuenta={listaCuenta} inicial={v.codigo_cliente} />
+        <CodigoCliente lineas={catalogo.map((l) => ({ id: l.id, cantidad: l.cantidad }))} listaCuenta={listaCuenta} inicial={v.codigo_cliente} onPrecio={setConCodigo} />
       </Seccion>
 
       <Seccion titulo="Entrega">
@@ -200,9 +217,9 @@ export function FormularioPedido({ direcciones, haySucursal, nombre, telefono, r
         <div className="mx-auto max-w-2xl">
           {!enLinea && <p className="mb-2 text-center text-[14px] font-semibold">Sin conexión. Tu carrito queda guardado; envíalo cuando vuelva la señal.</p>}
           <button disabled={enviando || !enLinea} className={clasesBoton("principal", "grande", true)}>
-            {!enLinea ? "Esperando conexión…" : enviando ? <span className="inline-flex items-center justify-center gap-3"><AnilloBoton /> Enviando…</span> : `Enviar pedido · ${piezas} ${piezas === 1 ? "artículo" : "artículos"}`}
+            {!enLinea ? "Esperando conexión…" : enviando ? <span className="inline-flex items-center justify-center gap-3"><AnilloBoton /> Enviando…</span> : textoTotal ? `Enviar pedido${textoTotal}` : `Enviar pedido · ${piezas} ${piezas === 1 ? "artículo" : "artículos"}`}
           </button>
-          <p className="mt-2 hidden text-center text-[13px] text-secundario md:block">Te confirmamos total y forma de pago por WhatsApp antes de surtir.</p>
+          <p className="mt-1.5 text-center text-[12px] text-secundario md:text-[13px]">{textoTotal ? <>IVA incluido · {piezas} {piezas === 1 ? "artículo" : "artículos"}{pendientes ? " · *más lo que cotizamos" : ""}. </> : null}<span className="hidden md:inline">Te confirmamos total y forma de pago por WhatsApp antes de surtir.</span></p>
         </div>
       </div>
     </form>

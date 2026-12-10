@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useCarrito } from "@/components/carrito/CarritoProvider";
-import { formatoMoneda } from "@/lib/catalogo-formato";
+import { conIva, formatoMoneda } from "@/lib/catalogo-formato";
 import { herramientaSugerida } from "./tienda-acciones";
 
 type Sugerida = Awaited<ReturnType<typeof herramientaSugerida>>[number];
@@ -41,7 +41,7 @@ function Renglon({ s }: { s: Sugerida }) {
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[15px] font-medium leading-snug">{s.titulo}</p>
-          <p className="text-[13px] text-secundario">{m.precio != null ? `${formatoMoneda(m.precio)} más IVA` : "Precio a confirmar"}</p>
+          <p className="text-[13px] text-secundario">{m.precio != null ? `${formatoMoneda(conIva(m.precio))} IVA incluido` : "Precio a confirmar"}</p>
         </div>
         <button type="button" onClick={() => agregar({ id: m.id, sku: m.sku, nombre: m.nombre, unidad: m.unidad })} className="shrink-0 rounded-full bg-azul px-4 py-2 text-[14px] font-semibold text-white">Agregar</button>
       </div>
