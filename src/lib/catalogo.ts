@@ -23,19 +23,19 @@ const EN_WEB = sql`not exists (select 1 from secciones_web sw where sw.sistema =
 
 /**
  * Texto en el que se busca: nombre, SKU, atributos, sistema y marca, sin acentos, y con la cédula escrita
- * de todas las formas que usa la gente ("cédula 40" = "c40" = "ced40" = "sch40").
+ * de todas las formas que usa la gente ("cédula 40" = "c40" = "cd40" = "ced40" = "sch40").
  */
 const PAJAR = sql`regexp_replace(unaccent(lower(p.nombre || ' ' || p.sku || ' ' || p.atributos::text || ' ' || coalesce(p.sistema, '') || ' ' || coalesce(p.marca, '') || ' ' || coalesce(p.descripcion, ''))),
-  '\\m(cedula|ced|c|sch)[ .-]?(40|80|120)', ' c\\2 ced\\2 cedula\\2 sch\\2 cedula \\2 ', 'g')`;
+  '\\m(cedula|ced|cd|c|sch)[ .-]?(40|80|120)', ' c\\2 ced\\2 cd\\2 cedula\\2 sch\\2 cedula cd \\2 ', 'g')`;
 
 const NOMBRE = sql`regexp_replace(unaccent(lower(p.nombre || ' ' || coalesce(p.sistema, ''))),
-  '\\m(cedula|ced|c|sch)[ .-]?(40|80|120)', ' c\\2 ced\\2 cedula\\2 sch\\2 cedula \\2 ', 'g')`;
+  '\\m(cedula|ced|cd|c|sch)[ .-]?(40|80|120)', ' c\\2 ced\\2 cd\\2 cedula\\2 sch\\2 cedula cd \\2 ', 'g')`;
 
 /** Una palabra de la búsqueda llevada a lo que hay en el pajar: sin plural y con sinónimos de obra. */
 export function normalizarTermino(t: string): string {
   let x = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   if (/^tub(o|os|eria|erias)$/.test(x)) return "tub";
-  if (/^(sch|ced|cedula|c)[.-]?(40|80|120)$/.test(x)) return "c" + x.match(/(40|80|120)$/)![1];
+  if (/^(sch|ced|cedula|cd|c)[.-]?(40|80|120)$/.test(x)) return "c" + x.match(/(40|80|120)$/)![1];
   if (x.length > 4 && /[^aeiou]es$/.test(x) && !/(ces)$/.test(x)) x = x.slice(0, -2);
   else if (x.length > 3 && x.endsWith("s")) x = x.slice(0, -1);
   return x;

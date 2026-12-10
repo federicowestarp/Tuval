@@ -63,3 +63,14 @@ with t as (
 update productos p set materiales = n.nuevo from n where n.id = p.id and p.materiales is distinct from n.nuevo;
 
 select c0.antes, p.categoria_id despues, count(*) n from c0 join productos p using (id) where c0.antes <> p.categoria_id group by 1, 2 order by 3 desc;
+
+-- 5. Tubos de distinto largo en una misma familia: se separan por largo.
+with mezcla as (
+  select familia from productos
+  where familia is not null and coalesce(atributos->>'tramo_m', atributos->>'rollo_m') is not null
+  group by familia having count(distinct coalesce(atributos->>'tramo_m', atributos->>'rollo_m')) > 1
+), r as (
+  update productos p set familia = p.familia || ' | ' || coalesce(p.atributos->>'tramo_m', p.atributos->>'rollo_m') || ' m'
+  from mezcla m where p.familia = m.familia and coalesce(p.atributos->>'tramo_m', p.atributos->>'rollo_m') is not null
+  returning 1)
+select count(*) separados from r;

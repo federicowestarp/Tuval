@@ -18,8 +18,7 @@ export function describir(vs: Variante[]) {
   let pre = vs[0].nombre;
   for (const v of vs) { let i = 0; while (i < pre.length && pre[i] === v.nombre[i]) i++; pre = pre.slice(0, i); }
   pre = pre.replace(/[\s(·,x-]*[\d½¼¾⅛⅜⅝⅞]*$/, "").trim();
-  // El largo del tramo ya lo dice el selector: fuera del nombre de la tarjeta ("… TRAMO 6 M CRESCO" → "… CRESCO").
-  const titulo = (pre.length >= 8 ? pre : vs[0].nombre).replace(/\s*\bTRAMOS?(\s+(DE\s+)?[\d.]+\s*M(TS?)?\b\.?)?/gi, "").replace(/\s+/g, " ").trim();
+  const titulo = pre.length >= 8 ? pre : vs[0].nombre;
   // Detalle de la tarjeta: la descripción corta del proveedor si la hay; si no, lo que comparten las medidas.
   const resumen = vs[0].resumen && vs.every((v) => v.resumen === vs[0].resumen) ? vs[0].resumen : null;
   return { etiquetas, comun: resumen ?? [...new Set(comun)].filter((c) => !yaDice(titulo, c)).join(" · "), titulo };
@@ -37,4 +36,23 @@ export function porUnidad(unidad: string, atributos: Record<string, string>): st
 export function etiquetaAtributo(k: string): string {
   const fijas: Record<string, string> = { tramo_m: "Tramo (m)", rollo_m: "Rollo (m)", para_tuberia: "Para tubería", nota: "Nota" };
   return fijas[k] ?? (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, " ");
+}
+
+/**
+ * Nombre para la tarjeta: lo que describe el producto, sin paréntesis ni datos repetidos; si aún es largo,
+ * se corta en una palabra con "…" (el nombre completo está en la ficha).
+ */
+export function nombreCorto(nombre: string, max = 56): string {
+  let t = nombre.replace(/\s*\([^)]*\)/g, "").replace(/ABOCINADO-CEMENTAR/gi, "ABOCINADO").replace(/\s+/g, " ").trim();
+  // Quita un dato que se repite tal cual ("1,000 PSI … 1,000 PSI").
+  const pal = t.split(" ");
+  for (let n = 3; n >= 1; n--) for (let i = 0; i + n <= pal.length; i++) {
+    const g = pal.slice(i, i + n).join(" ");
+    if (g.length < 3 || !/\d/.test(g)) continue;
+    for (let j = i + n; j + n <= pal.length; j++) if (pal.slice(j, j + n).join(" ") === g) { pal.splice(j, n); j--; }
+  }
+  t = pal.join(" ").replace(/[\s,;:-]+$/, "");
+  if (t.length <= max) return t;
+  const corte = t.slice(0, max + 1).replace(/[\s,;:/-]+\S*$/, "");
+  return corte.replace(/[\s,;:/-]+$/, "") + "…";
 }

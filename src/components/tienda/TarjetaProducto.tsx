@@ -7,7 +7,7 @@ import { IconoCategoria } from "@/components/IconoCategoria";
 import { IconoMas, IconoMenos } from "@/components/Iconos";
 import { conIva, formatoMoneda } from "@/lib/catalogo-formato";
 import { CATEGORIAS, esCategoria } from "@/lib/categorias";
-import { describir, porUnidad, yaDice, type Variante } from "@/lib/variantes";
+import { describir, porUnidad, yaDice, type Variante, nombreCorto } from "@/lib/variantes";
 
 type Props = {
   id: string; sku: string; nombre: string; unidad: string; categoria: string;
@@ -35,7 +35,7 @@ export function TarjetaProducto(p: Props) {
       <div className="flex flex-1 flex-col px-1 pb-1 pt-3">
         <p className="truncate text-[13px] text-secundario">{categoria ?? "\u00a0"}</p>
         {/* Alto fijo para nombre (hasta 4 renglones) y detalle (2): todas las tarjetas de una fila quedan parejas. */}
-        <h2 className="line-clamp-4 min-h-[4lh] break-words font-display text-[14px] sm:text-[15px] font-semibold leading-snug" title={p.nombre}><Link href={`/producto/${encodeURIComponent(p.sku)}`} className="hover:text-azul">{p.titulo ?? p.nombre}</Link></h2>
+        <h2 className="line-clamp-4 min-h-[4lh] break-words font-display text-[14px] sm:text-[15px] font-semibold leading-snug" title={p.nombre}><Link href={`/producto/${encodeURIComponent(p.sku)}`} className="hover:text-azul">{nombreCorto(p.titulo ?? p.nombre)}</Link></h2>
         <p className="mt-0.5 line-clamp-2 min-h-[2lh] text-[13px] leading-snug text-secundario" title={detalle || undefined}>{detalle}</p>
         {/* Selector (o la medida única en el mismo hueco), precio y botón anclados abajo. */}
         <div className="mt-auto">{p.selector ?? (
