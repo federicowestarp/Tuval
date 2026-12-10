@@ -104,7 +104,9 @@ export async function importarCatalogo(_prev: ResultadoImportacion, fd: FormData
                     ${l.map((p) => p.sistema)}::text[], ${l.map((p) => p.familia)}::text[], ${l.map((_, j) => String(i + j))}::text[], ${l.map((p) => p.descripcion ?? null)}::text[])
              as t(sku, nombre, cat, unidad, atr, sat, satu, marca, sis, fam, ord, des)
         on conflict (sku) do update set
-          nombre = excluded.nombre, categoria_id = excluded.categoria_id, unidad = excluded.unidad,
+          nombre = excluded.nombre,
+          -- Una recarga no regresa a «por clasificar» lo que ya se clasificó.
+          categoria_id = case when excluded.categoria_id = 'por_clasificar' then productos.categoria_id else excluded.categoria_id end, unidad = excluded.unidad,
           atributos = excluded.atributos, marca = excluded.marca, origen = excluded.origen,
           sat_clave_prod_serv = coalesce(excluded.sat_clave_prod_serv, productos.sat_clave_prod_serv),
           sat_clave_unidad = coalesce(excluded.sat_clave_unidad, productos.sat_clave_unidad),
@@ -193,21 +195,6 @@ export async function desactivarOrigen(fd: FormData) {
   const origen = String(fd.get("origen") ?? "");
   if (!ORIGEN.test(origen)) return;
   await sql`update productos set activo = false where origen = ${origen}`;
-  revalidatePath("/interno/catalogo");
-  revalidatePath("/tienda");
-}
-
-/** Secciones que se ven en la página web: las marcadas quedan visibles, las demás se apagan. */
-export async function guardarSeccionesWeb(fd: FormData) {
-  await requerirInterno("admin");
-  const todas = fd.getAll("seccion").map(String).filter((x) => x.length > 0 && x.length <= 80);
-  const visibles = new Set(fd.getAll("visible").map(String));
-  if (!todas.length) return;
-  await sql`
-    insert into secciones_web (sistema, visible, actualizado_en)
-    select s, s = any(${[...visibles]}::text[]), now() from unnest(${todas}::text[]) s
-    on conflict (sistema) do update set visible = excluded.visible, actualizado_en = now()
-    where secciones_web.visible <> excluded.visible`;
   revalidatePath("/interno/catalogo");
   revalidatePath("/tienda");
 }

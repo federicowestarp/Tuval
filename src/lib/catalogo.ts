@@ -20,8 +20,8 @@ const escaparLike = (t: string) => t.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 export const POR_PAGINA = 48;
 
-/** El producto se lista en la página web (su sección no está apagada en Catálogo → Secciones en la página). */
-const EN_WEB = sql`not exists (select 1 from secciones_web sw where sw.sistema = p.sistema and not sw.visible)`;
+/** El producto se lista en la página web: el artículo está publicado y su sección no está apagada (Catálogo → Página web). */
+const EN_WEB = sql`p.en_web and not exists (select 1 from secciones_web sw where sw.sistema = p.sistema and not sw.visible)`;
 
 /**
  * Texto en el que se busca: nombre, SKU, atributos, sistema y marca, sin acentos, y con la cédula escrita
