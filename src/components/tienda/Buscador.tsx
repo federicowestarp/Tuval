@@ -65,6 +65,14 @@ export function Buscador({ inicial = "", grande = false, autoFocus = false, tran
 
   const renglones = lista?.trim().split(/\r?\n/).filter((l) => l.trim()).length ?? 0;
 
+  // En celular el texto largo no cabe junto al botón de cámara: se usa uno corto.
+  const [ancho, setAncho] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia("(min-width: 640px)");
+    const f = () => setAncho(m.matches);
+    f(); m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, []);
   return (
     <div className="w-full">
       <form onSubmit={enviar} className={`flex items-center gap-2 rounded-full pl-5 pr-1.5 transition focus-within:bg-white focus-within:ring-2 focus-within:ring-azul/30 ${translucido ? "bg-white/80 shadow-[0_8px_30px_rgba(29,29,31,0.08)] ring-1 ring-black/5 backdrop-blur-xl backdrop-saturate-150" : "bg-niebla"} ${grande ? "h-16" : "h-12"}`}>
@@ -75,7 +83,7 @@ export function Buscador({ inicial = "", grande = false, autoFocus = false, tran
           onPaste={alPegar}
           autoFocus={autoFocus}
           enterKeyHint="search"
-          placeholder={grande ? "Busca por producto o medida, o pega tu lista" : "Buscar: cople 1/2, válvula…"}
+          placeholder={grande ? (ancho ? "Busca por producto o medida, o pega tu lista" : "Producto, medida o tu lista") : "Buscar: cople 1/2, válvula…"}
           className={`h-full min-w-0 flex-1 bg-transparent text-tinta outline-none placeholder:text-secundario/70 ${grande ? "text-[17px] sm:text-lg" : "text-[16px]"}`}
           aria-label="Buscar productos"
         />

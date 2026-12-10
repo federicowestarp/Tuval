@@ -29,12 +29,12 @@ export function TarjetaProducto(p: Props) {
       </Link>
       <div className="flex flex-1 flex-col px-1 pb-1 pt-3">
         {categoria && <p className="text-[13px] text-secundario">{categoria}</p>}
-        <h2 className="font-display text-[16px] font-semibold leading-snug"><Link href={`/producto/${encodeURIComponent(p.sku)}`} className="hover:text-azul">{p.nombre}</Link></h2>
-        {detalle && <p className="mt-0.5 text-[13px] text-secundario">{detalle}</p>}
-        <p className="mt-3 font-display text-[22px] font-semibold tracking-[-0.02em]">
+        <h2 className="line-clamp-3 font-display text-[16px] font-semibold leading-snug" title={p.nombre}><Link href={`/producto/${encodeURIComponent(p.sku)}`} className="hover:text-azul">{p.nombre}</Link></h2>
+        {detalle && <p className="mt-0.5 line-clamp-2 text-[13px] text-secundario">{detalle}</p>}
+        <p className="mt-auto pt-3 font-display text-[22px] font-semibold tracking-[-0.02em]">
           {p.precio != null ? formatoMoneda(p.precio) : <span className="font-sans text-[13px] font-normal tracking-normal text-secundario">Precio a confirmar</span>}
         </p>
-        <div className="mt-auto pt-3">
+        <div className="pt-3">
           {enCarrito === 0 ? (
             <button
               onClick={() => agregar({ id: p.id, sku: p.sku, nombre: p.nombre, unidad: p.unidad })}
