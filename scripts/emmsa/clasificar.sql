@@ -74,3 +74,13 @@ with mezcla as (
   from mezcla m where p.familia = m.familia and coalesce(p.atributos->>'tramo_m', p.atributos->>'rollo_m') is not null
   returning 1)
 select count(*) separados from r;
+
+-- 6. Largo en el nombre legible (paréntesis del PDF → TRAMO / ROLLO).
+with r as (
+  update productos set nombre = regexp_replace(regexp_replace(regexp_replace(regexp_replace(nombre,
+      '\(TRAMOS? DE ([0-9.]+?)\.?0* MTS?\.?\)', 'TRAMO \1 M', 'gi'),
+      '\(CEM, ([0-9.]+?)\.?0* MTS?\.?\)', 'CEMENTAR TRAMO \1 M', 'gi'),
+      '\(R-([0-9.]+?)\.?0* MTS?\.?\)', 'ROLLO \1 M', 'gi'),
+      '\s+', ' ', 'g')
+  where nombre ~* '\((TRAMOS? DE|CEM,|R-)[^)]*MTS?\.?\)' returning 1)
+select count(*) renombrados from r;

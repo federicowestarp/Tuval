@@ -39,11 +39,11 @@ export function etiquetaAtributo(k: string): string {
 }
 
 /**
- * Nombre para la tarjeta: lo que describe el producto, sin paréntesis ni datos repetidos; si aún es largo,
+ * Nombre para la tarjeta: lo que describe el producto, sin paréntesis de texto (se quedan los de medidas) ni datos repetidos; si aún es largo,
  * se corta en una palabra con "…" (el nombre completo está en la ficha).
  */
 export function nombreCorto(nombre: string, max = 56): string {
-  let t = nombre.replace(/\s*\([^)]*\)/g, "").replace(/ABOCINADO-CEMENTAR/gi, "ABOCINADO").replace(/\s+/g, " ").trim();
+  let t = nombre.replace(/\s*\(\s*\)/g, "").replace(/\s*\([^)\d]*\)/g, "").replace(/ABOCINADO-CEMENTAR/gi, "ABOCINADO").replace(/\s+/g, " ").trim();
   // Quita un dato que se repite tal cual ("1,000 PSI … 1,000 PSI").
   const pal = t.split(" ");
   for (let n = 3; n >= 1; n--) for (let i = 0; i + n <= pal.length; i++) {
