@@ -38,7 +38,7 @@ def es_titulo(l):
     t = l["texto"]
     if re.match(r"^(TUBER[IÍ]A|DI[AÁ]METRO|MATERIAL|PRESI[OÓ]N|CONEXI[OÓ]N)\s*:", t, re.I):
         return False
-    return l["negrita"] and l["tam"] >= 9.5 and "CÓDIGO" not in t and not t.startswith("NOTA") and len(t) > 2 \
+    return l["negrita"] and l["tam"] >= 8.8 and "CÓDIGO" not in t and not t.startswith("NOTA") and len(t) > 2 \
         and not re.fullmatch(r"[\d.,\s]+", t) and "Volver" not in t
 
 # Renglones de atributos del bloque (no son subtítulo de una tablita).

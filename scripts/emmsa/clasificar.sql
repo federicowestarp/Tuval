@@ -7,6 +7,13 @@ update categorias set nombre = 'Herramienta y consumibles' where id = 'herramien
 
 create temp table c0 as select id, categoria_id antes from productos where origen = 'emmsa-lista';
 
+-- 0b. Página «TUBERÍA Y ACCESORIOS» (sistema = 'Y ACCESORIOS'): el lector pega «Y ACCESORIOS» al nombre y deja
+--     tees, codos y válvulas como tubería. Se limpia el nombre y lo que no es tubo se vuelve a clasificar por tipo de pieza.
+update productos set nombre = regexp_replace(nombre, '\s+Y ACCESORIOS\M', '', 'g')
+  where origen = 'emmsa-lista' and sistema = 'Y ACCESORIOS' and nombre ~ '\sY ACCESORIOS\M';
+update productos set categoria_id = 'por_clasificar'
+  where origen = 'emmsa-lista' and sistema = 'Y ACCESORIOS' and categoria_id = 'tuberia' and unaccent(lower(nombre)) !~ '^(tuberia|tubo)';
+
 -- 1. Por sección de la lista.
 update productos set categoria_id = 'riego' where origen = 'emmsa-lista'
   and sistema in ('ASPERSIÓN', 'GOTEROS Y MICROIRRIGACIÓN', 'MICROIRRIGACIÓN', 'JARDINERÍA')
@@ -22,11 +29,17 @@ update productos set categoria_id = 'herramienta' where origen = 'emmsa-lista' a
 update productos set categoria_id = 'tuberia' where origen = 'emmsa-lista' and categoria_id = 'por_clasificar'
   and unaccent(lower(nombre)) ~ '^(tuberia|tubo|tramo tubo|manguera)';
 update productos set categoria_id = 'conexiones' where origen = 'emmsa-lista' and categoria_id = 'por_clasificar'
-  and unaccent(lower(nombre)) ~ '^(codo|tee|cople|cruz|reduccion|red\.|adaptador|adapt\.|tapon|brida|contrabrida|niple|union|yee|anillo|empaque|abrazadera|junta|conector|accesorios|brocal|boca de tormenta|marco y tapa|barra|placa)';
+  and unaccent(lower(nombre)) ~ '^(codo|tee|cople|cruz|reduccion|red\.|adaptador|adapt\.|tapon|tapa|silleta|brida|contrabrida|niple|union|yee|anillo|empaque|abrazadera|junta|conector|accesorios|brocal|boca de tormenta|marco y tapa|barra|placa)';
 update productos set categoria_id = 'valvulas' where origen = 'emmsa-lista' and categoria_id = 'por_clasificar'
   and unaccent(lower(nombre)) ~ '^(valvula|hidrante|check|compuerta)';
 update productos set categoria_id = 'equipos' where origen = 'emmsa-lista' and categoria_id = 'por_clasificar'
   and unaccent(lower(nombre)) ~ '^(medidor|tanque|filtro|bomba|agitador|motor|cuadro)';
+
+-- 2b. Restos: medición (manómetros, medidores), registros y cajas de toma domiciliaria, válvulas con caracteres raros.
+update productos set categoria_id = 'equipos' where origen = 'emmsa-lista' and categoria_id = 'por_clasificar' and sistema in ('MEDICIÓN', 'MEDICION');
+update productos set categoria_id = 'conexiones' where origen = 'emmsa-lista' and categoria_id = 'por_clasificar'
+  and unaccent(lower(nombre)) ~ '^(registro|caja para)';
+update productos set categoria_id = 'valvulas' where origen = 'emmsa-lista' and categoria_id = 'por_clasificar' and nombre ilike '%v_lvula%';
 
 -- 3. Lo que queda, por sección.
 update productos set categoria_id = 'conexiones' where origen = 'emmsa-lista'
