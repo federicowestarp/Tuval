@@ -79,11 +79,20 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/c
         )}
       </section>
 
-      {[...new Set(secciones.map((x) => x.categoria))].map((cat) => (
-        <section key={cat} className="rounded-[20px] bg-white p-3 sm:p-5">
-          <h2 className="px-2 pb-1 text-[13px] font-semibold uppercase tracking-wide text-secundario">{nombreCat(cat)}</h2>
-          <ul className="divide-y divide-linea">
-            {secciones.filter((x) => x.categoria === cat).map((x) => {
+      {[...new Set(secciones.map((x) => x.categoria))].map((cat) => {
+        const deCat = secciones.filter((x) => x.categoria === cat);
+        const pub = deCat.reduce((t, x) => t + (x.visible || x.sistema === SIN ? x.publicados : 0), 0);
+        const n = deCat.reduce((t, x) => t + x.n, 0);
+        const apagadas = deCat.filter((x) => !x.visible && x.sistema !== SIN).length;
+        return (
+        <details key={cat} open={deCat.some((x) => x.sistema === abierta)} className="group rounded-[20px] bg-white p-3 sm:px-5">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-2 py-1 [&::-webkit-details-marker]:hidden">
+            <span className="inline-block w-4 text-azul transition group-open:rotate-90" aria-hidden="true">›</span>
+            <span className="flex-1 text-[16px] font-semibold">{nombreCat(cat)}</span>
+            <span className="text-[12px] tabular-nums text-secundario">{deCat.length} secciones · {pub.toLocaleString("es-MX")} de {n.toLocaleString("es-MX")} en la web{apagadas ? ` · ${apagadas} apagadas` : ""}</span>
+          </summary>
+          <ul className="mt-2 divide-y divide-linea border-t border-linea">
+            {deCat.map((x) => {
               const abiertaAqui = abierta === x.sistema;
               const apagada = !x.visible && x.sistema !== SIN;
               return (
@@ -109,8 +118,9 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/c
               );
             })}
           </ul>
-        </section>
-      ))}
+        </details>
+        );
+      })}
     </>
   );
 }
