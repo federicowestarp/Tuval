@@ -171,7 +171,7 @@ def bonito(t):
             out.append(w)
         else:
             out.append(w.lower())
-    r = " ".join(out)
+    r = re.sub(r"^[^\wÁÉÍÓÚÑáéíóúñ¿¡\"]+", "", " ".join(out))
     return r[:1].upper() + r[1:]
 
 productos, avisos = [], []

@@ -78,7 +78,7 @@ export function InventarioFocos({ productos, categorias, onAgregar }: {
                     <span className="relative flex aspect-[4/3] w-full items-center justify-center bg-piedra">
                       {p.imagen_url
                         // eslint-disable-next-line @next/next/no-img-element -- foto del catálogo
-                        ? <img src={p.imagen_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+                        ? <img src={p.imagen_url} alt="" loading="lazy" className="mix-blend-multiply h-full w-full object-cover" />
                         : CON_ICONO.has(p.categoria_id)
                           ? <IconoCategoria categoria={p.categoria_id as Parameters<typeof IconoCategoria>[0]["categoria"]} className="h-10 w-10 text-azul/50" />
                           : <IconoCaja className="h-10 w-10 text-azul/40" />}

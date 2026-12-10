@@ -43,7 +43,7 @@ export function FotoProducto({ id, nombre, sku, url }: { id: string; nombre: str
       <button type="button" onClick={() => input.current?.click()} className="relative flex aspect-square items-center justify-center bg-piedra" aria-label={`Foto de ${nombre}`}>
         {foto
           // eslint-disable-next-line @next/next/no-img-element -- foto propia
-          ? <img src={foto} alt="" className="h-full w-full object-contain p-1" />
+          ? <img src={foto} alt="" className="mix-blend-multiply h-full w-full object-contain p-1" />
           : <span className="text-[13px] font-semibold text-azul">+ Agregar foto</span>}
         {subiendo && <span className="absolute inset-0 flex items-center justify-center bg-white/70 text-[13px] font-semibold">Subiendo…</span>}
       </button>

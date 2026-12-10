@@ -53,7 +53,7 @@ async function Contenido({ params, searchParams }: Pick<PageProps<"/producto/[sk
         <div className="flex aspect-square items-center justify-center rounded-[28px] bg-piedra text-azul">
           {p.imagen_url
             // eslint-disable-next-line @next/next/no-img-element -- foto propia servida con caché pública
-            ? <img src={p.imagen_url} alt={p.nombre} className="h-full w-full rounded-[28px] object-contain p-6" />
+            ? <img src={p.imagen_url} alt={p.nombre} className="mix-blend-multiply h-full w-full rounded-[28px] object-contain p-6" />
             : esCategoria(p.categoria_id) ? <IconoCategoria categoria={p.categoria_id} className="h-28 w-28" /> : <span className="text-secundario">Sin foto</span>}
         </div>
         <div className="flex flex-col">

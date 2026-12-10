@@ -40,7 +40,7 @@ async function Contenido({ params }: { params: PageProps<"/interno/inventario-fi
       <section className="space-y-3 rounded-[20px] bg-white p-4">
         <div className="flex items-start gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {t.imagen_url && <img src={t.imagen_url} alt="" className="h-20 w-20 shrink-0 rounded-xl object-contain" />}
+          {t.imagen_url && <img src={t.imagen_url} alt="" className="mix-blend-multiply h-20 w-20 shrink-0 rounded-xl object-contain" />}
           <div className="min-w-0">
             <p className="text-[13px] text-secundario">Tarjeta #{String(t.folio).padStart(4, "0")}{t.ubicacion ? ` · ${t.ubicacion}` : ""}</p>
             <h1 className="text-[20px] font-semibold leading-tight">{t.producto}</h1>

@@ -67,7 +67,7 @@ async function Contenido({ params }: { params: PageProps<"/interno/escanear/[sku
     <section className="space-y-4 rounded-[20px] bg-white p-4">
       <div className="flex items-start gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {p.imagen_url && <img src={p.imagen_url} alt="" className="h-20 w-20 shrink-0 rounded-xl object-contain" />}
+        {p.imagen_url && <img src={p.imagen_url} alt="" className="mix-blend-multiply h-20 w-20 shrink-0 rounded-xl object-contain" />}
         <div className="min-w-0">
           <p className="text-[13px] text-secundario">SKU {p.sku}</p>
           <h1 className="text-[20px] font-semibold leading-tight">{p.nombre}</h1>

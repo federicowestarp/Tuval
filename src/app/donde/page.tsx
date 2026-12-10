@@ -99,7 +99,7 @@ async function Resultados({ searchParams }: { searchParams: PageProps<"/donde">[
               <Link href={`/producto/${encodeURIComponent(p.sku)}`} className="flex min-w-0 flex-1 items-center gap-3">
                 <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white">
                   {/* eslint-disable-next-line @next/next/no-img-element -- foto propia del catálogo */}
-                  {p.imagen_url ? <img src={p.imagen_url} alt="" className="h-full w-full object-contain" /> : <span className="text-[11px] text-secundario">Sin foto</span>}
+                  {p.imagen_url ? <img src={p.imagen_url} alt="" className="mix-blend-multiply h-full w-full object-contain" /> : <span className="text-[11px] text-secundario">Sin foto</span>}
                 </span>
                 <span className="min-w-0">
                   <span className="block text-[19px] font-semibold leading-tight">{p.nombre}</span>

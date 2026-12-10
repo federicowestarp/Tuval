@@ -57,7 +57,7 @@ async function Contenido({ params }: { params: PageProps<"/interno/surtido/[id]"
             <li key={x.id} className={`space-y-3 rounded-[20px] bg-white p-4 ${lista ? "opacity-60" : ""} ${actual ? "ring-2 ring-[#E8590C]" : ""}`}>
               <div className="flex items-start gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {x.imagen_url && <img src={x.imagen_url} alt="" className="h-16 w-16 shrink-0 rounded-xl object-contain" />}
+                {x.imagen_url && <img src={x.imagen_url} alt="" className="mix-blend-multiply h-16 w-16 shrink-0 rounded-xl object-contain" />}
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold leading-tight">{x.nombre}</p>
                   <p className="text-[13px] text-secundario">SKU {x.sku} · {lista ? "completa ✓" : `toma ${x.cantidad - x.surtida} ${x.unidad}`}{x.existencia < x.cantidad - x.surtida && !lista ? ` · ojo: el sistema dice ${x.existencia}` : ""}</p>

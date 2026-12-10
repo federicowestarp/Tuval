@@ -24,7 +24,7 @@ export function TarjetaProducto(p: Props) {
       <Link href={`/producto/${encodeURIComponent(p.sku)}`} className="flex aspect-square items-center justify-center rounded-2xl bg-white text-azul">
         {p.imagen
           // eslint-disable-next-line @next/next/no-img-element -- foto propia servida con caché pública
-          ? <img src={p.imagen} alt={p.nombre} loading="lazy" className="h-full w-full rounded-2xl object-contain p-2" />
+          ? <img src={p.imagen} alt={p.nombre} loading="lazy" className="mix-blend-multiply h-full w-full rounded-2xl object-contain p-2" />
           : esCategoria(p.categoria) ? <IconoCategoria categoria={p.categoria} className="h-12 w-12" /> : <span className="text-[13px] text-secundario">Sin foto</span>}
       </Link>
       <div className="flex flex-1 flex-col px-1 pb-1 pt-3">
