@@ -1,3 +1,5 @@
+# Lista Emmsa (CSV del lector) → SQL de altas y correcciones. El precio de la lista va a precio_lista y a costo;
+# después de cargar, correr descuentos_aplicar.sql (costo = lista − descuento de su código) y recalcular precios.
 import csv, json, sys, os, base64
 viejo, nuevo, fotos, out = sys.argv[1:5]
 os.makedirs(out, exist_ok=True)
@@ -36,8 +38,8 @@ ins as (insert into productos (sku, nombre, categoria_id, unidad, atributos, ori
   select t.sku, t.nombre, t.categoria, t.unidad, t.atributos, 'emmsa-lista', t.marca, t.sistema, t.familia, t.orden, t.descripcion, t.web,
          (select '/fotos/' || a.id from archivos a where a.nombre = t.imagen and a.cuenta_id is null order by a.creado_en limit 1)
   from t on conflict (sku) do nothing returning id, sku),
-pv as (insert into productos_proveedor (producto_id, proveedor_id, costo, sku_proveedor, cmp, vigente_desde, codigo_descuento, preferencia)
-  select ins.id, (select id from proveedores where nombre ilike 'emmsa%' limit 1), t.costo, t.skup, t.cmp, t.vig, t.codigo, 1 from ins join t using (sku) returning 1)
+pv as (insert into productos_proveedor (producto_id, proveedor_id, costo, precio_lista, sku_proveedor, cmp, vigente_desde, codigo_descuento, preferencia)
+  select ins.id, (select id from proveedores where nombre ilike 'emmsa%' limit 1), t.costo, t.costo, t.skup, t.cmp, t.vig, t.codigo, 1 from ins join t using (sku) returning 1)
 select (select count(*) from ins) altas, (select count(*) from pv) proveedor;
 """)
 # 3) Correcciones de lo existente (nombre, descripción, atributos, unidad, familia, costo, CMP, código de descuento).
@@ -46,10 +48,10 @@ for i in range(0, len(todos), 700):
     w(f"""with t as (select * from jsonb_to_recordset($emmsa${j}$emmsa$::jsonb) as t(sku text, nombre text, descripcion text, atributos jsonb, unidad text, familia text, costo numeric, cmp numeric, codigo text)),
 u as (update productos p set nombre = t.nombre, descripcion = t.descripcion, atributos = t.atributos, unidad = t.unidad, familia = t.familia
       from t where p.sku = t.sku and (p.nombre, coalesce(p.descripcion,''), p.atributos, p.unidad, p.familia) is distinct from (t.nombre, coalesce(t.descripcion,''), t.atributos, t.unidad, t.familia) returning p.id),
-c as (update productos_proveedor pp set costo = t.costo, cmp = coalesce(t.cmp, pp.cmp), codigo_descuento = coalesce(t.codigo, pp.codigo_descuento), actualizado_en = now()
+c as (update productos_proveedor pp set costo = t.costo, precio_lista = t.costo, cmp = coalesce(t.cmp, pp.cmp), codigo_descuento = coalesce(t.codigo, pp.codigo_descuento), actualizado_en = now()
       from t join productos p on p.sku = t.sku
       where pp.producto_id = p.id and pp.proveedor_id = (select id from proveedores where nombre ilike 'emmsa%' limit 1)
-        and (pp.costo, pp.cmp, pp.codigo_descuento) is distinct from (t.costo, coalesce(t.cmp, pp.cmp), coalesce(t.codigo, pp.codigo_descuento)) returning pp.producto_id)
+        and (pp.precio_lista, pp.cmp, pp.codigo_descuento) is distinct from (t.costo, coalesce(t.cmp, pp.cmp), coalesce(t.codigo, pp.codigo_descuento)) returning pp.producto_id)
 select (select count(*) from u) productos, (select count(*) from c) costos;
 """)
 print(len(nuevos), "nuevos,", len(imgs), "fotos,", sum(not p["web"] for p in nuevos), "ocultos por texto roto,", k, "archivos SQL")

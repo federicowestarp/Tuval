@@ -25,3 +25,9 @@ Sale `salida/emmsa.csv`, `salida/fotos/` y `salida/logos/`. En el importador se 
 ## Después de importar: clasificar
 
 Correr `scripts/emmsa/clasificar.sql` sobre la base (SQL Editor de Supabase). Asigna categoría por sección del PDF y por palabras del nombre (riego, equipos, herramienta y consumibles, tubería, conexiones, válvulas), limpia nombres de cementos E-Z Weld y deja 0 en «por clasificar». Imprime una tabla antes → después. Es seguro correrlo varias veces.
+
+## Descuentos de Emmsa
+
+La lista trae precio de lista; nuestro costo real lleva el descuento de la **carta de descuentos** por código (A, A2, C1, M…).
+`descuentos_proveedor` guarda código → %, `productos_proveedor.precio_lista` el precio de la lista y `costo` = lista × (1 − descuento).
+Con una carta nueva: actualizar los % en `descuentos_proveedor` (no se guardan en el repositorio), correr `descuentos_aplicar.sql` y luego recalcular precios. Después de cada carga de lista (`carga_sql.py`) también hay que correrlo.
