@@ -33,15 +33,21 @@ export function TarjetaProducto(p: Props) {
           : esCategoria(p.categoria) ? <IconoCategoria categoria={p.categoria} className="h-12 w-12" /> : <span className="text-[13px] text-secundario">Sin foto</span>}
       </Link>
       <div className="flex flex-1 flex-col px-1 pb-1 pt-3">
-        {categoria && <p className="text-[13px] text-secundario">{categoria}</p>}
-        <h2 className="line-clamp-3 font-display text-[16px] font-semibold leading-snug" title={p.nombre}><Link href={`/producto/${encodeURIComponent(p.sku)}`} className="hover:text-azul">{p.titulo ?? p.nombre}</Link></h2>
-        {detalle && <p className="mt-0.5 line-clamp-2 text-[13px] text-secundario">{detalle}</p>}
-        {/* Selector, precio y botón anclados abajo: alineados entre tarjetas aunque el nombre o el detalle midan distinto. */}
-        <div className="mt-auto">{p.selector}</div>
-        <p className="pt-3 font-display text-[22px] font-semibold tracking-[-0.02em]">
+        <p className="truncate text-[13px] text-secundario">{categoria ?? "\u00a0"}</p>
+        {/* Alto fijo para nombre (hasta 4 renglones) y detalle (2): todas las tarjetas de una fila quedan parejas. */}
+        <h2 className="line-clamp-4 min-h-[4lh] break-words font-display text-[14px] sm:text-[15px] font-semibold leading-snug" title={p.nombre}><Link href={`/producto/${encodeURIComponent(p.sku)}`} className="hover:text-azul">{p.titulo ?? p.nombre}</Link></h2>
+        <p className="mt-0.5 line-clamp-2 min-h-[2lh] text-[13px] leading-snug text-secundario" title={detalle || undefined}>{detalle}</p>
+        {/* Selector (o la medida única en el mismo hueco), precio y botón anclados abajo. */}
+        <div className="mt-auto">{p.selector ?? (
+          <div className="mt-2">
+            <p className="flex h-10 items-center truncate rounded-xl bg-white/60 px-3 text-[13px] font-semibold text-tinta ring-1 ring-linea/60">{p.atributos.medida ?? "Medida única"}</p>
+            <span className="mt-1 block text-[12px] text-secundario">1 medida</span>
+          </div>
+        )}</div>
+        <p className="pt-3 font-display text-[22px] font-semibold leading-[28px] tracking-[-0.02em]">
           {p.precio != null ? formatoMoneda(conIva(p.precio)) : <span className="font-sans text-[13px] font-normal tracking-normal text-secundario">Precio a confirmar</span>}
         </p>
-        {p.precio != null && <p className="text-[12px] text-secundario">IVA incluido{porUnidad(p.unidad, p.atributos) ? ` · ${porUnidad(p.unidad, p.atributos)}` : ""}</p>}
+        <p className="truncate text-[12px] text-secundario">{p.precio != null ? (p.unidad && p.unidad !== "pieza" ? `IVA incluido · ${porUnidad(p.unidad, p.atributos)}` : "IVA incluido") : "\u00a0"}</p>
         <div className="pt-3">
           {enCarrito === 0 ? (
             <button
@@ -80,7 +86,7 @@ export function TarjetaArticulo({ productos }: { productos: Variante[] }) {
       <select
         value={i}
         onChange={(e) => setI(Number(e.target.value))}
-        className="h-10 w-full truncate rounded-xl bg-white px-3 text-[14px] font-semibold text-tinta ring-1 ring-linea focus:outline-none focus:ring-2 focus:ring-azul/40"
+        className="h-10 w-full truncate rounded-xl bg-white px-3 text-[13px] font-semibold text-tinta ring-1 ring-linea focus:outline-none focus:ring-2 focus:ring-azul/40"
       >
         {productos.map((x, j) => <option key={x.id} value={j}>{etiquetas[j]}</option>)}
       </select>

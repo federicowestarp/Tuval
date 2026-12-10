@@ -18,7 +18,8 @@ export function describir(vs: Variante[]) {
   let pre = vs[0].nombre;
   for (const v of vs) { let i = 0; while (i < pre.length && pre[i] === v.nombre[i]) i++; pre = pre.slice(0, i); }
   pre = pre.replace(/[\s(·,x-]*[\d½¼¾⅛⅜⅝⅞]*$/, "").trim();
-  const titulo = pre.length >= 8 ? pre : vs[0].nombre;
+  // El largo del tramo ya lo dice el selector: fuera del nombre de la tarjeta ("… TRAMO 6 M CRESCO" → "… CRESCO").
+  const titulo = (pre.length >= 8 ? pre : vs[0].nombre).replace(/\s*\bTRAMOS?(\s+(DE\s+)?[\d.]+\s*M(TS?)?\b\.?)?/gi, "").replace(/\s+/g, " ").trim();
   // Detalle de la tarjeta: la descripción corta del proveedor si la hay; si no, lo que comparten las medidas.
   const resumen = vs[0].resumen && vs.every((v) => v.resumen === vs[0].resumen) ? vs[0].resumen : null;
   return { etiquetas, comun: resumen ?? [...new Set(comun)].filter((c) => !yaDice(titulo, c)).join(" · "), titulo };
