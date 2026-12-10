@@ -17,28 +17,67 @@ const escaparLike = (t: string) => t.replace(/[\\%_]/g, (c) => `\\${c}`);
 export const POR_PAGINA = 48;
 
 /**
- * Búsqueda por nombre, SKU o atributo, sin importar acentos ni mayúsculas, por páginas.
- * Primero lo que tiene precio y foto (lo que se puede comprar ya), luego por nombre. Devuelve también el total.
+ * Texto en el que se busca: nombre, SKU, atributos, sistema y marca, sin acentos, y con la cédula escrita
+ * de todas las formas que usa la gente ("cédula 40" = "c40" = "ced40" = "sch40").
  */
-export async function buscarProductos(q: string, categoria?: Categoria, pagina = 1): Promise<{ productos: Producto[]; total: number }> {
-  const terminos = q.trim().split(/\s+/).filter(Boolean).slice(0, 8);
-  const filtroTexto = terminos.reduce(
-    (acc, t) =>
-      sql`${acc} and unaccent(lower(p.nombre || ' ' || p.sku || ' ' || p.atributos::text)) like unaccent(lower(${"%" + escaparLike(t) + "%"}))`,
-    sql`true`,
-  );
+const PAJAR = sql`regexp_replace(unaccent(lower(p.nombre || ' ' || p.sku || ' ' || p.atributos::text || ' ' || coalesce(p.sistema, '') || ' ' || coalesce(p.marca, ''))),
+  '\\m(cedula|ced|c|sch)[ .-]?(40|80|120)', ' c\\2 ced\\2 cedula\\2 sch\\2 cedula \\2 ', 'g')`;
+
+const NOMBRE = sql`regexp_replace(unaccent(lower(p.nombre || ' ' || coalesce(p.sistema, ''))),
+  '\\m(cedula|ced|c|sch)[ .-]?(40|80|120)', ' c\\2 ced\\2 cedula\\2 sch\\2 cedula \\2 ', 'g')`;
+
+/** Una palabra de la búsqueda llevada a lo que hay en el pajar: sin plural y con sinónimos de obra. */
+export function normalizarTermino(t: string): string {
+  let x = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/^tub(o|os|eria|erias)$/.test(x)) return "tub";
+  if (/^(sch|ced|cedula|c)[.-]?(40|80|120)$/.test(x)) return "c" + x.match(/(40|80|120)$/)![1];
+  if (x.length > 4 && /[^aeiou]es$/.test(x) && !/(ces)$/.test(x)) x = x.slice(0, -2);
+  else if (x.length > 3 && x.endsWith("s")) x = x.slice(0, -1);
+  return x;
+}
+
+/** Un artículo en la tienda: una o varias medidas de la misma familia. `productos` en el orden de la lista del proveedor. */
+export type GrupoProductos = { clave: string; productos: Producto[] };
+
+/**
+ * Búsqueda por nombre, SKU o atributo, sin importar acentos ni mayúsculas, por páginas de artículos.
+ * Las medidas de una misma familia salen juntas en un artículo (una tarjeta con selector de medida).
+ * Primero lo que tiene precio y foto (lo que se puede comprar ya), luego por nombre. Devuelve también el total de artículos.
+ */
+export async function buscarProductos(q: string, categoria?: Categoria, pagina = 1): Promise<{ grupos: GrupoProductos[]; total: number }> {
+  const terminos = q.trim().split(/\s+/).filter(Boolean).slice(0, 8).map(normalizarTermino).filter(Boolean);
+  const filtroTexto = terminos.reduce((acc, t) => sql`${acc} and ${PAJAR} like ${"%" + escaparLike(t) + "%"}`, sql`true`);
+  // Relevancia: cuántas palabras aparecen en el nombre o la sección (no solo en atributos). "tubo c40" pone la tubería antes que el cemento.
+  const relevancia = terminos.reduce((acc, t) => sql`${acc} + (${NOMBRE} like ${"%" + escaparLike(t) + "%"})::int`, sql`0`);
   const desde = (Math.max(1, Math.floor(pagina)) - 1) * POR_PAGINA;
-  const filas = await sql<(Producto & { total: number })[]>`
-    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio, count(*) over ()::int total
-    from productos p
-    left join precios pr on pr.producto_id = p.id
-      and pr.lista_id = (select id from listas_precio where nombre = 'Público')
-    where p.activo
-      and ${categoria ? sql`p.categoria_id = ${categoria}` : sql`true`}
-      and ${filtroTexto}
-    order by (pr.precio is null), (p.imagen_url is null), p.nombre, p.id
-    limit ${POR_PAGINA} offset ${desde}`;
-  return { productos: filas, total: filas[0]?.total ?? 0 };
+  const filas = await sql<(Producto & { clave: string; total: number })[]>`
+    with m as (
+      select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio,
+             coalesce(p.familia, p.id::text) clave, p.familia_orden, ${relevancia} rel
+      from productos p
+      left join precios pr on pr.producto_id = p.id
+        and pr.lista_id = (select id from listas_precio where nombre = 'Público')
+      where p.activo
+        and ${categoria ? sql`p.categoria_id = ${categoria}` : sql`true`}
+        and ${filtroTexto}
+    ), g as (
+      select clave, bool_and(precio is null) sin_precio, max(rel) rel, bool_and(imagen_url is null) sin_foto, min(nombre) nombre, count(*) over ()::int total
+      from m group by clave
+      order by 2, 3 desc, 4, 5, 1
+      limit ${POR_PAGINA} offset ${desde}
+    )
+    select m.id, m.sku, m.nombre, m.categoria_id, m.atributos, m.unidad, m.imagen_url, m.precio, m.clave, g.total
+    from m join g using (clave)
+    order by g.sin_precio, g.rel desc, g.sin_foto, g.nombre, g.clave, m.familia_orden nulls last, m.sku`;
+  const grupos: GrupoProductos[] = [];
+  for (const f of filas) {
+    const { clave, total: _t, ...prod } = f;
+    void _t;
+    const ultimo = grupos.at(-1);
+    if (ultimo?.clave === clave) ultimo.productos.push(prod);
+    else grupos.push({ clave, productos: [prod] });
+  }
+  return { grupos, total: filas[0]?.total ?? 0 };
 }
 
 export async function productosPorId(ids: string[]): Promise<Producto[]> {

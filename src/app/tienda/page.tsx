@@ -3,7 +3,7 @@ import { JalarParaActualizar } from "@/components/JalarParaActualizar";
 import Link from "next/link";
 import { Marco } from "@/components/marco/Marco";
 import { Buscador } from "@/components/tienda/Buscador";
-import { TarjetaProducto } from "@/components/tienda/TarjetaProducto";
+import { TarjetaArticulo } from "@/components/tienda/TarjetaProducto";
 import { BotonBuscarlo } from "@/components/carrito/BotonBuscarlo";
 import { IconoCategoria } from "@/components/IconoCategoria";
 import { CATEGORIAS, esCategoria } from "@/lib/categorias";
@@ -55,7 +55,8 @@ function Esqueleto() {
 
 async function Resultados({ searchParams }: { searchParams: SP }) {
   const { q, cat, pagina } = await leer(searchParams);
-  const { productos, total } = await buscarProductos(q, cat, pagina);
+  const { grupos, total } = await buscarProductos(q, cat, pagina);
+  const piezas = grupos.reduce((n, g) => n + g.productos.length, 0);
   const liga = (c?: string, pag?: number) => {
     const p = new URLSearchParams();
     if (q) p.set("q", q);
@@ -64,7 +65,7 @@ async function Resultados({ searchParams }: { searchParams: SP }) {
     return p.size ? `/tienda?${p}` : "/tienda";
   };
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
-  const desde = (pagina - 1) * POR_PAGINA + 1, hasta = desde + productos.length - 1;
+  const desde = (pagina - 1) * POR_PAGINA + 1, hasta = desde + grupos.length - 1;
   const fmt = (n: number) => n.toLocaleString("es-MX");
 
   return (
@@ -85,15 +86,13 @@ async function Resultados({ searchParams }: { searchParams: SP }) {
         ))}
       </nav>
 
-      {productos.length > 0 ? (
+      {grupos.length > 0 ? (
         <>
           <p className="mt-4 text-[13px] text-secundario">
-            {total > productos.length ? `${fmt(desde)}–${fmt(hasta)} de ${fmt(total)} productos` : `${fmt(total)} producto${total === 1 ? "" : "s"}`}
+            {total > grupos.length ? `${fmt(desde)}–${fmt(hasta)} de ${fmt(total)} artículos` : `${fmt(total)} artículo${total === 1 ? "" : "s"}`}{piezas > grupos.length && ` · ${fmt(piezas)} medidas en esta página`}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {productos.map((p) => (
-              <TarjetaProducto key={p.id} id={p.id} sku={p.sku} nombre={p.nombre} unidad={p.unidad} categoria={p.categoria_id} atributos={p.atributos} precio={p.precio} imagen={p.imagen_url} />
-            ))}
+            {grupos.map((g) => <TarjetaArticulo key={g.clave} productos={g.productos} />)}
           </div>
           {paginas > 1 && (
             <nav className="mt-8 flex items-center justify-center gap-3" aria-label="Páginas">

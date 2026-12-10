@@ -19,3 +19,9 @@ Sale `salida/emmsa.csv`, `salida/fotos/` y `salida/logos/`. En el importador se 
 - **Código de descuento:** la insignia redonda (A, A2, C1, G…) está dibujada, no es texto. Se reconoce comparando con plantillas ya identificadas (`insignias_descuento.json`); si sale una nueva, el renglón queda con «revisar = descuento» y su imagen en `salida/insignias/` para agregarla.
 - **Correcciones verificadas a mano:** `correcciones.json` (medidas y títulos que el PDF trae con tipografía rota), revisadas contra la imagen del PDF.
 - **Tandas:** con miles de fotos, se suben en tandas de ~8 MB de imágenes (CSV de la tanda + sus imágenes). Volver a subir es seguro: no duplica productos ni reemplaza fotos.
+- **Subtítulos de tabla:** cuando un recuadro trae varias tablas con subtítulo (p. ej. «ACCESORIOS» → «Solenoide», «Conector eléctrico»), el subtítulo entra al nombre; si el recuadro sólo tiene uno, queda como nota.
+- **Medidas agrupadas:** cada recuadro (y subtítulo) es una familia (`productos.familia`); la tienda muestra la familia en una sola tarjeta con selector de medida.
+
+## Después de importar: clasificar
+
+Correr `scripts/emmsa/clasificar.sql` sobre la base (SQL Editor de Supabase). Asigna categoría por sección del PDF y por palabras del nombre (riego, equipos, herramienta y consumibles, tubería, conexiones, válvulas), limpia nombres de cementos E-Z Weld y deja 0 en «por clasificar». Imprime una tabla antes → después. Es seguro correrlo varias veces.

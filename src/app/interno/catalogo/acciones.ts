@@ -96,19 +96,20 @@ export async function importarCatalogo(_prev: ResultadoImportacion, fd: FormData
     for (let i = 0; i < ps.length; i += 500) {
       const l = ps.slice(i, i + 500);
       const res = await tx<{ id: string; sku: string }[]>`
-        insert into productos (sku, nombre, categoria_id, unidad, atributos, sat_clave_prod_serv, sat_clave_unidad, origen, marca, sistema)
-        select sku, nombre, cat, unidad, atr::jsonb, sat, satu, ${origen}, marca, sis
+        insert into productos (sku, nombre, categoria_id, unidad, atributos, sat_clave_prod_serv, sat_clave_unidad, origen, marca, sistema, familia, familia_orden)
+        select sku, nombre, cat, unidad, atr::jsonb, sat, satu, ${origen}, marca, sis, case when fam is null then null else ${origen} || '|' || fam end, ord::int
         from unnest(${l.map((p) => p.sku)}::text[], ${l.map((p) => p.nombre)}::text[], ${l.map((p) => p.categoria)}::text[],
                     ${l.map((p) => p.unidad)}::text[], ${l.map((p) => JSON.stringify(p.atributos))}::text[],
                     ${l.map((p) => p.satClave)}::text[], ${l.map((p) => p.satUnidad)}::text[], ${l.map((p) => p.marca)}::text[],
-                    ${l.map((p) => p.sistema)}::text[])
-             as t(sku, nombre, cat, unidad, atr, sat, satu, marca, sis)
+                    ${l.map((p) => p.sistema)}::text[], ${l.map((p) => p.familia)}::text[], ${l.map((_, j) => String(i + j))}::text[])
+             as t(sku, nombre, cat, unidad, atr, sat, satu, marca, sis, fam, ord)
         on conflict (sku) do update set
           nombre = excluded.nombre, categoria_id = excluded.categoria_id, unidad = excluded.unidad,
           atributos = excluded.atributos, marca = excluded.marca, origen = excluded.origen,
           sat_clave_prod_serv = coalesce(excluded.sat_clave_prod_serv, productos.sat_clave_prod_serv),
           sat_clave_unidad = coalesce(excluded.sat_clave_unidad, productos.sat_clave_unidad),
           sistema = coalesce(excluded.sistema, productos.sistema),
+          familia = coalesce(excluded.familia, productos.familia), familia_orden = coalesce(excluded.familia_orden, productos.familia_orden),
           activo = true
         returning id, sku`;
       res.forEach((x) => ids.set(x.sku, x.id));
