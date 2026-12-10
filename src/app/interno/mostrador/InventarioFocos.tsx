@@ -88,7 +88,7 @@ export function InventarioFocos({ productos, categorias, onAgregar }: {
                       <span className="line-clamp-2 text-[13px] font-medium leading-snug">{p.nombre}</span>
                       <span className="mt-auto flex items-baseline justify-between gap-1 pt-1.5 text-[12px]">
                         <span className={`font-semibold tabular-nums ${f === "rojo" ? "text-red-700" : f === "amarillo" ? "text-amber-700" : ""}`}>{p.existencia} {p.unidad === "pieza" ? "pzas" : p.unidad}</span>
-                        <span className="text-secundario">{p.precio != null ? `$${(p.precio * 1.16).toFixed(0)}` : "s/precio"}</span>
+                        <span className="text-secundario">{p.precio != null ? `$${(p.precio * (1 + (p.tasa_iva ?? 0.16))).toFixed(0)}` : "s/precio"}</span>
                       </span>
                     </span>
                   </button>

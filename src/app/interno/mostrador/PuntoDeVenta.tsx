@@ -85,9 +85,9 @@ export function PuntoDeVenta({ inventario, categorias, terminales = [] }: { inve
     });
   };
   // Mismo cálculo que el servidor (src/lib/totales.ts): total con IVA por renglón, sin centavos fantasma.
-  const precioSinIva = (l: Linea) => { const pl = ficha ? preciosLista[l.id] : undefined; return pl != null ? pl : l.precio != null ? l.precio : sinIva(Number(l.manual) || 0); };
-  const precioConIva = (l: Linea) => precioSinIva(l) * (1 + IVA);
-  const { total } = totalesVenta(lineas.map((l) => ({ precio: precioSinIva(l), cantidad: l.cantidad })));
+  const precioSinIva = (l: Linea) => { const pl = ficha ? preciosLista[l.id] : undefined; return pl != null ? pl : l.precio != null ? l.precio : sinIva(Number(l.manual) || 0, l.tasa_iva ?? IVA); };
+  const precioConIva = (l: Linea) => precioSinIva(l) * (1 + (l.tasa_iva ?? IVA));
+  const { total } = totalesVenta(lineas.map((l) => ({ precio: precioSinIva(l), cantidad: l.cantidad, tasa_iva: l.tasa_iva })));
   const descuentoPuntos = ficha && usarPuntos ? Math.min(ficha.puntos * ficha.valorPunto, total) : 0;
   const porCobrar = Math.round((total - descuentoPuntos) * 100) / 100;
   const cambio = forma === "efectivo" ? (Number(recibido) || 0) - porCobrar : 0;

@@ -36,7 +36,7 @@ async function Contenido({ params }: { params: PageProps<"/interno/mostrador/cor
       select p.id, p.folio, to_char(p.creado_en at time zone 'America/Mexico_City', 'HH24:MI') hora, g.monto::float total, g.forma, p.comprobante, g.referencia_pasarela
       from pagos g join pedidos p on p.id = g.pedido_id where g.caja_id = ${id} order by p.creado_en`,
     sql<{ nombre: string; cantidad: number; importe: number }[]>`
-      select pr.nombre, sum(pp.cantidad)::float cantidad, sum(pp.cantidad * pp.precio_unitario * 1.16)::float importe
+      select pr.nombre, sum(pp.cantidad)::float cantidad, sum(pp.cantidad * pp.precio_unitario * (1 + coalesce(pr.tasa_iva, 0.16)))::float importe
       from pagos g join pedido_partidas pp on pp.pedido_id = g.pedido_id join productos pr on pr.id = pp.producto_id
       where g.caja_id = ${id} group by pr.nombre order by importe desc limit 30`,
     conciliacion(id),

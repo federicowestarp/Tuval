@@ -7,7 +7,7 @@ import { HerramientaSugerida } from "./HerramientaSugerida";
 import { CodigoCliente } from "./CodigoCliente";
 
 import { useActionState, useEffect, useState } from "react";
-import { conIva, formatoMoneda } from "@/lib/catalogo-formato";
+import { formatoMoneda } from "@/lib/catalogo-formato";
 import { precioCliente, type PrecioCliente } from "./precio-acciones";
 import Link from "next/link";
 import { useCarrito } from "@/components/carrito/CarritoProvider";
@@ -83,7 +83,7 @@ export function FormularioPedido({ direcciones, haySucursal, nombre, telefono, r
   const p = catalogo.length ? conCodigo ?? base : null;
   const total = p ? (p.tuyo ?? p.publico) : undefined;
   const pendientes = (p?.sinPrecio ?? 0) + especiales.length + adjuntos.length;
-  const textoTotal = total != null && total > 0 ? ` · ${formatoMoneda(conIva(total))}${pendientes ? "*" : ""}` : "";
+  const textoTotal = total != null && total > 0 ? ` · ${formatoMoneda(total)}${pendientes ? "*" : ""}` : "";
 
   return (
     <form action={accion} className="space-y-8 pb-28 md:pb-8">

@@ -9,7 +9,7 @@ import { leerCotizacion, normalizar } from "@/lib/cotizacion";
 import { leerPdfEmmsa } from "@/lib/emmsa";
 import { guardarArchivo } from "@/lib/archivos";
 import { compararPedido, idEmmsa } from "@/lib/interno";
-import { IVA } from "@/lib/catalogo";
+import { ivaDe } from "@/lib/totales";
 
 export type Resultado = { error?: string; mensaje?: string };
 
@@ -212,8 +212,10 @@ export async function confirmarPedido(_prev: Resultado, fd: FormData): Promise<R
       await tx`update pedido_partidas set precio_unitario = ${precios.get(p.id)!}, costo_unitario = coalesce(${p.cot_precio}, costo_unitario),
                  proveedor_id = coalesce(${p.proveedor_id}, proveedor_id) where id = ${p.id}`;
     }
-    const subtotal = quedan.reduce((s, p) => s + precios.get(p.id)! * p.cantidad, 0);
-    const iva = Math.round(subtotal * IVA * 100) / 100;
+    const subtotal = Math.round(quedan.reduce((s, p) => s + precios.get(p.id)! * p.cantidad, 0) * 100) / 100;
+    const ids = quedan.map((p) => p.producto_id).filter(Boolean) as string[];
+    const tasas = new Map((ids.length ? await tx<{ id: string; tasa: number }[]>`select id, tasa_iva::float tasa from productos where id = any(${ids}::uuid[])` : []).map((t) => [t.id, t.tasa]));
+    const iva = ivaDe(quedan.map((p) => ({ importe: precios.get(p.id)! * p.cantidad, tasa_iva: p.producto_id ? tasas.get(p.producto_id) : undefined })));
     await tx`update pedidos set subtotal = ${subtotal}, iva = ${iva}, total = ${subtotal + iva}, confirmado_en = now() where id = ${pedidoId}`;
     await tx`
       insert into pedido_eventos (pedido_id, estado, nota)

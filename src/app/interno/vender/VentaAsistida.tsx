@@ -36,7 +36,7 @@ export function VentaAsistida() {
     const p = await productoPorEtiqueta(sku);
     if (p) { agregar(p); setAviso(`Agregado: ${p.nombre}`); } else setAviso(`No encontré ${sku}.`);
   };
-  const total = lineas.reduce((a, l) => a + (l.precio ?? 0) * (1 + IVA) * l.cantidad, 0);
+  const total = lineas.reduce((a, l) => a + (l.precio ?? 0) * (1 + (l.tasa_iva ?? IVA)) * l.cantidad, 0);
   const sinPrecio = lineas.some((l) => l.precio == null);
   const enviar = () => iniciar(async () => {
     const r = await mandarACaja(lineas.map((l) => ({ id: l.id, cantidad: l.cantidad })), cliente?.id ?? null);
@@ -75,7 +75,7 @@ export function VentaAsistida() {
                   <span className="w-8 text-center tabular-nums">{l.cantidad}</span>
                   <button type="button" aria-label="Más" onClick={() => agregar(l)} className="h-9 w-9 rounded-full bg-niebla">+</button>
                 </div>
-                <span className="w-24 text-right tabular-nums">{l.precio != null ? mx(l.precio * (1 + IVA) * l.cantidad) : "—"}</span>
+                <span className="w-24 text-right tabular-nums">{l.precio != null ? mx(l.precio * (1 + (l.tasa_iva ?? IVA)) * l.cantidad) : "—"}</span>
               </li>
             ))}
           </ul>

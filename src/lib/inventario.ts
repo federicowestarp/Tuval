@@ -58,14 +58,14 @@ export async function recalcularExistencias(tx: Tx, productos: string[]) {
     where e.producto_id = any(${productos}::uuid[])`;
 }
 
-export type ProductoMostrador = { id: string; sku: string; nombre: string; unidad: string; precio: number | null; existencia: number; codigo_barras: string | null; costo: number | null };
+export type ProductoMostrador = { id: string; sku: string; nombre: string; unidad: string; precio: number | null; existencia: number; codigo_barras: string | null; costo: number | null; tasa_iva: number };
 
 /** Búsqueda para mostrador e inventario: primero código de barras o SKU exacto, luego por texto. */
 export async function buscarProductos(q: string, almacen: string): Promise<ProductoMostrador[]> {
   const t = q.trim();
   if (!t) return [];
   const campos = sql`
-    p.id, p.sku, p.nombre, p.unidad, pr.precio::float precio, coalesce(e.cantidad, 0)::float existencia, p.codigo_barras,
+    p.id, p.sku, p.nombre, p.unidad, pr.precio::float precio, coalesce(e.cantidad, 0)::float existencia, p.codigo_barras, p.tasa_iva::float tasa_iva,
     coalesce(p.costo_promedio, (select min(costo) from productos_proveedor where producto_id = p.id))::float costo`;
   const joins = sql`
     left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')

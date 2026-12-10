@@ -68,15 +68,15 @@ export async function registrarVenta(v: Venta): Promise<{ error?: string; id?: s
       const credito = v.forma === "credito";
       const p0 = pendiente ? await tx<{ dias: number }[]>`select valor::float dias from parametros_caja where clave = 'vigencia_transferencia_dias'` : [];
       const ids = lineas.map((l) => l.id);
-      const prods = await tx<{ id: string; nombre: string; costo: number | null }[]>`
-        select p.id, p.nombre, coalesce(p.costo_promedio, (select min(costo) from productos_proveedor where producto_id = p.id))::float costo
+      const prods = await tx<{ id: string; nombre: string; costo: number | null; tasa_iva: number }[]>`
+        select p.id, p.nombre, p.tasa_iva::float tasa_iva, coalesce(p.costo_promedio, (select min(costo) from productos_proveedor where producto_id = p.id))::float costo
         from productos p where p.id = any(${ids}::uuid[])`;
       const { precios } = await preciosConVolumen(lineas.map((l) => ({ id: l.id, cantidad: num(l.cantidad) })), ficha?.lista_precio_id ?? null, tx);
       const mapa = new Map(prods.map((p) => [p.id, p]));
       const partidas = lineas.map((l) => {
         const p = mapa.get(l.id);
         if (!p) throw new Error("Un producto ya no existe.");
-        const manual = l.precio != null && num(l.precio) > 0 ? sinIva(num(l.precio)) : null;
+        const manual = l.precio != null && num(l.precio) > 0 ? sinIva(num(l.precio), p.tasa_iva) : null;
         const precio = precios.get(l.id) ?? manual;
         if (precio == null) throw new Error(`Escribe el precio de: ${p.nombre}`);
         return { ...p, cantidad: num(l.cantidad), precio };

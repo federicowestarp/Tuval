@@ -4,7 +4,7 @@ export const plano = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/
 /** ¿El nombre ya dice este dato? (sin importar mayúsculas ni acentos) */
 export const yaDice = (nombre: string, dato: string) => plano(nombre).includes(plano(dato));
 
-export type Variante = { id: string; sku: string; nombre: string; unidad: string; categoria_id: string; atributos: Record<string, string>; precio: number | null; imagen_url: string | null; resumen?: string | null };
+export type Variante = { id: string; sku: string; nombre: string; unidad: string; categoria_id: string; atributos: Record<string, string>; precio: number | null; imagen_url: string | null; resumen?: string | null; tasa_iva?: number };
 
 /** Lo que distingue a cada medida (los atributos que cambian entre ellas) y lo que comparten. */
 export function describir(vs: Variante[]) {

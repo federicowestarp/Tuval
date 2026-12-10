@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { conIva, formatoMoneda } from "@/lib/catalogo-formato";
+import { formatoMoneda } from "@/lib/catalogo-formato";
 import { campo, etiqueta } from "@/components/ui";
 import { precioCliente, type PrecioCliente } from "./precio-acciones";
 
@@ -32,7 +32,7 @@ export function CodigoCliente({ lineas, listaCuenta, inicial, onPrecio }: { line
   const ahorro = res?.publico != null && res.tuyo != null ? Math.round((res.publico - res.tuyo) * 100) / 100 : 0;
   const resumen = res?.lista && (
     <p className="mt-2 text-[14px] text-azul">
-      Precio {res.lista} aplicado{ahorro > 0 && <> · ahorras <strong>{formatoMoneda(conIva(ahorro))}</strong> con IVA en este pedido</>}
+      Precio {res.lista} aplicado{ahorro > 0 && <> · ahorras <strong>{formatoMoneda(ahorro)}</strong> con IVA en este pedido</>}
       {!!res.puntos && <> (incluye descuento por volumen)</>}.
     </p>
   );

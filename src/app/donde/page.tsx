@@ -4,7 +4,6 @@ import { connection } from "next/server";
 import { sql } from "@/lib/db";
 import { sucursal } from "@/lib/inventario";
 import { describirUbicacion, ubicacionesDe } from "@/lib/plano";
-import { TASA_IVA } from "@/lib/totales";
 import { Plano } from "@/components/Plano";
 import { normalizarBusqueda } from "@/lib/habla";
 import { BuscarConVoz } from "./BuscarConVoz";
@@ -52,13 +51,13 @@ async function Resultados({ searchParams }: { searchParams: PageProps<"/donde">[
   // Lo dicho o escrito → búsquedas de catálogo ("codo de media" → "codo 1/2"), de específica a general.
   const variantes = normalizarBusqueda(q);
   const [ubicaciones] = await Promise.all([ubicacionesDe(s.id)]);
-  let productos: { id: string; nombre: string; sku: string; unidad: string | null; precio: number | null; cantidad: number; ubicacion_id: string | null; imagen_url: string | null }[] = [];
+  let productos: { id: string; nombre: string; sku: string; unidad: string | null; precio: number | null; cantidad: number; ubicacion_id: string | null; imagen_url: string | null; tasa_iva: number }[] = [];
   let usada = "";
   for (const v of variantes) {
     const palabras = v.split(/\s+/).filter(Boolean).slice(0, 6);
     if (!palabras.length) continue;
     productos = await sql<typeof productos>`
-      select p.id, p.nombre, p.sku, p.unidad, pr.precio::float precio, coalesce(e.cantidad, 0)::float cantidad, e.ubicacion_id, p.imagen_url
+      select p.id, p.nombre, p.sku, p.unidad, pr.precio::float precio, coalesce(e.cantidad, 0)::float cantidad, e.ubicacion_id, p.imagen_url, p.tasa_iva::float tasa_iva
       from productos p
       left join existencias e on e.producto_id = p.id and e.almacen_id = ${s.id}
       left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')
@@ -106,7 +105,7 @@ async function Resultados({ searchParams }: { searchParams: PageProps<"/donde">[
                   <span className="block text-[14px] text-secundario">SKU {p.sku} · <span className="text-azul">Ver ficha ›</span></span>
                 </span>
               </Link>
-              {p.precio != null && <p className="w-full text-[26px] font-bold text-azul sm:w-auto sm:text-right">{mx(p.precio * (1 + TASA_IVA))}<span className="block text-[12px] font-normal text-secundario">IVA incluido · {p.unidad ?? "pieza"}</span></p>}
+              {p.precio != null && <p className="w-full text-[26px] font-bold text-azul sm:w-auto sm:text-right">{mx(p.precio * (1 + p.tasa_iva))}<span className="block text-[12px] font-normal text-secundario">{p.tasa_iva === 0 ? "IVA 0 %" : "IVA incluido"} · {p.unidad ?? "pieza"}</span></p>}
             </div>
             {p.cantidad > 0 && <BotonAgregarFicha producto={{ id: p.id, sku: p.sku, nombre: p.nombre, unidad: p.unidad ?? "pieza" }} />}
             {p.cantidad <= 0 ? <p className="font-semibold text-amber-800">Por ahora no hay en tienda; ya avisamos al equipo para conseguirla.</p>

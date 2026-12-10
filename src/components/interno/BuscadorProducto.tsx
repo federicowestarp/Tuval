@@ -77,7 +77,7 @@ export function BuscadorProducto({ onElegir, placeholder = "Escanea o busca prod
                   <span className="text-[12px] text-secundario">{p.sku}{p.codigo_barras && ` · ${p.codigo_barras}`}</span>
                 </span>
                 <span className="shrink-0 text-right text-[13px]">
-                  <span className="block font-semibold">{p.precio != null ? `$${(p.precio * 1.16).toFixed(2)}` : "sin precio"}</span>
+                  <span className="block font-semibold">{p.precio != null ? `$${(p.precio * (1 + (p.tasa_iva ?? 0.16))).toFixed(2)}` : "sin precio"}</span>
                   <span className={p.existencia > 0 ? "text-secundario" : "text-red-700"}>{p.existencia} en sucursal</span>
                 </span>
               </button>

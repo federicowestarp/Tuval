@@ -4,7 +4,6 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
 import { requerirInterno } from "@/lib/equipo";
-import { TASA_IVA } from "@/lib/totales";
 import { Esqueleto } from "@/components/interno/Esqueleto";
 import { NavegacionInterna } from "../../Navegacion";
 import { describirUbicacion, ubicacionesDe } from "@/lib/plano";
@@ -34,8 +33,8 @@ async function Contenido({ params }: { params: PageProps<"/interno/escanear/[sku
   await connection();
   await requerirInterno("mostrador");
   const sku = decodeURIComponent((await params).sku);
-  const [p] = await sql<{ id: string; sku: string; nombre: string; unidad: string | null; imagen_url: string | null; precio: number | null; costo: number | null }[]>`
-    select p.id, p.sku, p.nombre, p.unidad, p.imagen_url, pr.precio::float precio, p.costo_promedio::float costo
+  const [p] = await sql<{ id: string; sku: string; nombre: string; unidad: string | null; imagen_url: string | null; precio: number | null; costo: number | null; tasa_iva: number }[]>`
+    select p.id, p.sku, p.nombre, p.unidad, p.imagen_url, pr.precio::float precio, p.costo_promedio::float costo, p.tasa_iva::float tasa_iva
     from productos p left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')
     where upper(p.sku) = upper(${sku}) limit 1`;
   if (!p) notFound();
@@ -75,8 +74,8 @@ async function Contenido({ params }: { params: PageProps<"/interno/escanear/[sku
       </div>
       <div className="rounded-2xl bg-[#E8F1FB] p-3">
         <p className="text-[13px] text-secundario">Precio al público</p>
-        <p className="text-[30px] font-bold leading-tight text-azul">{p.precio != null ? mx(p.precio * (1 + TASA_IVA)) : "Sin precio"}</p>
-        {p.precio != null && <p className="text-[13px] text-secundario">IVA incluido · {mx(p.precio)} + IVA · por {p.unidad ?? "pieza"}</p>}
+        <p className="text-[30px] font-bold leading-tight text-azul">{p.precio != null ? mx(p.precio * (1 + p.tasa_iva)) : "Sin precio"}</p>
+        {p.precio != null && <p className="text-[13px] text-secundario">{p.tasa_iva === 0 ? "IVA 0 % (tasa cero)" : <>IVA incluido · {mx(p.precio)} + IVA</>} · por {p.unidad ?? "pieza"}</p>}
       </div>
       <div>
         <p className="mb-1 text-[14px] font-semibold">Existencias</p>

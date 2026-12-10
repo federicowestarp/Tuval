@@ -24,7 +24,7 @@ async function Contenido({ params }: { params: PageProps<"/interno/mostrador/tic
   if (!p) notFound();
   const [partidas, pagos] = await Promise.all([
     sql<{ nombre: string; cantidad: number; precio: number }[]>`
-      select pr.nombre, pp.cantidad::float cantidad, (pp.precio_unitario * 1.16)::float precio
+      select pr.nombre, pp.cantidad::float cantidad, (pp.precio_unitario * (1 + coalesce(pr.tasa_iva, 0.16)))::float precio
       from pedido_partidas pp join productos pr on pr.id = pp.producto_id where pp.pedido_id = ${id}`,
     sql<{ forma: string; monto: number; recibido: number | null; referencia_pasarela: string | null }[]>`
       select forma, monto::float monto, recibido::float recibido, referencia_pasarela from pagos where pedido_id = ${id}`,

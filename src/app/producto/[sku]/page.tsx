@@ -10,7 +10,7 @@ import { describir, etiquetaAtributo, porUnidad } from "@/lib/variantes";
 import { BotonAgregarFicha } from "@/components/tienda/BotonAgregarFicha";
 import { Pastilla } from "@/components/ui";
 import { CATEGORIAS, esCategoria } from "@/lib/categorias";
-import { formatoMoneda, herramientaPara, IVA, medidasDe, productoPorSku, relacionados } from "@/lib/catalogo";
+import { formatoMoneda, herramientaPara, medidasDe, tasaDe, productoPorSku, relacionados } from "@/lib/catalogo";
 import { urlPanel } from "@/lib/etiqueta";
 
 export async function generateMetadata(props: PageProps<"/producto/[sku]">): Promise<Metadata> {
@@ -91,8 +91,8 @@ async function Contenido({ params, searchParams }: Pick<PageProps<"/producto/[sk
           <div className="mt-6">
             {p.precio != null ? (
               <>
-                <p className="font-display text-4xl font-semibold tracking-[-0.02em]">{formatoMoneda(p.precio * (1 + IVA))}</p>
-                <p className="text-[13px] text-secundario">{porUnidad(p.unidad, p.atributos) ? `${porUnidad(p.unidad, p.atributos)} · ` : ""}IVA incluido · {formatoMoneda(p.precio)} + IVA</p>
+                <p className="font-display text-4xl font-semibold tracking-[-0.02em]">{formatoMoneda(p.precio * (1 + tasaDe(p)))}</p>
+                <p className="text-[13px] text-secundario">{porUnidad(p.unidad, p.atributos) ? `${porUnidad(p.unidad, p.atributos)} · ` : ""}{tasaDe(p) === 0 ? "IVA 0 % (tasa cero)" : <>IVA incluido · {formatoMoneda(p.precio)} + IVA</>}</p>
               </>
             ) : (
               <p className="text-[17px] text-secundario">Precio a confirmar</p>

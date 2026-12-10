@@ -3,9 +3,12 @@
 import { clientePorCodigoPrecio, listaDeCuenta } from "@/lib/clientes";
 import { preciosConVolumen, preciosParaLista } from "@/lib/precios";
 import { cuentaActual } from "@/lib/sesion";
+import { sql } from "@/lib/db";
+import { totalesVenta } from "@/lib/totales";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Totales CON IVA (cada producto con su tasa: 16 % o 0 %). */
 export type PrecioCliente = { lista?: string; publico?: number; tuyo?: number; puntos?: number; sinPrecio?: number; error?: string };
 
 /**
@@ -24,7 +27,8 @@ export async function precioCliente(lineasIn: { id: string; cantidad: number }[]
     lista = cuenta ? await listaDeCuenta(cuenta.id) : null;
   }
   const ids = lineas.map((l) => l.id);
-  const suma = (m: Map<string, number | null>) => Math.round(lineas.reduce((s, l) => s + (m.get(l.id) ?? 0) * l.cantidad, 0) * 100) / 100;
+  const tasas = new Map((ids.length ? await sql<{ id: string; tasa: number }[]>`select id, tasa_iva::float tasa from productos where id = any(${ids}::uuid[])` : []).map((t) => [t.id, t.tasa]));
+  const suma = (m: Map<string, number | null>) => totalesVenta(lineas.map((l) => ({ precio: m.get(l.id) ?? 0, cantidad: l.cantidad, tasa_iva: tasas.get(l.id) }))).total;
   if (!lista) {
     // Sin lista especial: total a precio público (para el botón "Enviar pedido").
     if (lineas.length === 0) return {};

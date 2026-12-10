@@ -5,7 +5,6 @@ import { sql } from "@/lib/db";
 import { requerirInterno } from "@/lib/equipo";
 import { urlEtiqueta } from "@/lib/etiqueta";
 import { etiquetasDesactualizadas } from "@/lib/etiquetas-db";
-import { TASA_IVA } from "@/lib/totales";
 import { CATEGORIAS } from "@/lib/categorias";
 import { NavegacionInterna } from "../Navegacion";
 import { ImprimirEtiquetas } from "./ImprimirEtiquetas";
@@ -35,8 +34,8 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/e
   const cambios = sp.cambios === "1";
   const buscar = sp.ver === "1" || cambios;
   const desactualizadas = await etiquetasDesactualizadas();
-  const productos = buscar ? await sql<{ id: string; sku: string; nombre: string; unidad: string | null; precio: number | null }[]>`
-    select p.id, p.sku, p.nombre, p.unidad, pr.precio::float precio
+  const productos = buscar ? await sql<{ id: string; sku: string; nombre: string; unidad: string | null; precio: number | null; tasa_iva: number }[]>`
+    select p.id, p.sku, p.nombre, p.unidad, pr.precio::float precio, p.tasa_iva::float tasa_iva
     from productos p
     left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')
     where p.activo
@@ -89,9 +88,9 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/e
               <div className="min-w-0">
                 <p className="line-clamp-2 text-[12px] font-semibold leading-tight">{p.nombre}</p>
                 {p.precio != null ? (
-                  <p className="mt-1 text-[24px] font-bold leading-none tracking-tight text-[#0B3D91] tabular-nums">{mx(p.precio * (1 + TASA_IVA))}</p>
+                  <p className="mt-1 text-[24px] font-bold leading-none tracking-tight text-[#0B3D91] tabular-nums">{mx(p.precio * (1 + p.tasa_iva))}</p>
                 ) : <p className="mt-1 text-[15px] font-bold text-[#0B3D91]">Precio en caja</p>}
-                <p className="mt-0.5 text-[9px] text-[#555]">{p.precio != null ? `IVA incluido · por ${p.unidad ?? "pieza"} · ${hoy}` : `por ${p.unidad ?? "pieza"}`}</p>
+                <p className="mt-0.5 text-[9px] text-[#555]">{p.precio != null ? `${p.tasa_iva === 0 ? "IVA 0 %" : "IVA incluido"} · por ${p.unidad ?? "pieza"} · ${hoy}` : `por ${p.unidad ?? "pieza"}`}</p>
               </div>
               <div className="h-[18mm] w-[18mm] [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qrs[i] }} />
             </div>

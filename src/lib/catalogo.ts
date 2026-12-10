@@ -9,6 +9,8 @@ export type Producto = {
   atributos: Record<string, string>;
   unidad: string;
   precio: number | null; // sin IVA; null = por confirmar
+  /** 0.16 normal; 0 para productos tasa 0 % (riego agrícola marcado «IVA 0%» por Emmsa). */
+  tasa_iva?: number;
   imagen_url: string | null;
   /** Primer renglón de la descripción del proveedor ("Negro, secado rápido, viscosidad media"). */
   resumen?: string | null;
@@ -57,7 +59,7 @@ export async function buscarProductos(q: string, categoria?: Categoria, pagina =
   const desde = (Math.max(1, Math.floor(pagina)) - 1) * POR_PAGINA;
   const filas = await sql<(Producto & { clave: string; total: number })[]>`
     with m as (
-      select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio,
+      select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, p.tasa_iva::float tasa_iva, pr.precio,
              nullif(split_part(p.descripcion, E'\n', 1), '') resumen,
              coalesce(p.familia, p.id::text) clave, p.familia_orden, ${relevancia} rel
       from productos p
@@ -73,7 +75,7 @@ export async function buscarProductos(q: string, categoria?: Categoria, pagina =
       order by 2, 3 desc, 4, 5, 1
       limit ${POR_PAGINA} offset ${desde}
     )
-    select m.id, m.sku, m.nombre, m.categoria_id, m.atributos, m.unidad, m.imagen_url, m.precio, m.resumen, m.clave, g.total
+    select m.id, m.sku, m.nombre, m.categoria_id, m.atributos, m.unidad, m.imagen_url, m.tasa_iva, m.precio, m.resumen, m.clave, g.total
     from m join g using (clave)
     order by g.sin_precio, g.rel desc, g.sin_foto, g.nombre, g.clave, m.familia_orden nulls last, m.sku`;
   const grupos: GrupoProductos[] = [];
@@ -104,7 +106,7 @@ export async function materialesDe(categoria: Categoria): Promise<{ material: st
 export async function productosPorId(ids: string[]): Promise<Producto[]> {
   if (ids.length === 0) return [];
   return sql<Producto[]>`
-    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio
+    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, p.tasa_iva::float tasa_iva, pr.precio
     from productos p
     left join precios pr on pr.producto_id = p.id
       and pr.lista_id = (select id from listas_precio where nombre = 'Público')
@@ -139,7 +141,7 @@ export async function sugerirProductos(texto: string, limite = 3): Promise<Produ
   );
   return sql<Producto[]>`
     select * from (
-      select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio, ${puntaje} as puntaje, ${deNombre} as de_nombre
+      select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, p.tasa_iva::float tasa_iva, pr.precio, ${puntaje} as puntaje, ${deNombre} as de_nombre
       from productos p
       left join precios pr on pr.producto_id = p.id
         and pr.lista_id = (select id from listas_precio where nombre = 'Público')
@@ -151,6 +153,8 @@ export async function sugerirProductos(texto: string, limite = 3): Promise<Produ
 }
 
 export const IVA = 0.16;
+/** Tasa de IVA del producto (16 % si no la trae). */
+export const tasaDe = (p: { tasa_iva?: number | null }) => p.tasa_iva ?? IVA;
 
 export { formatoMoneda } from "@/lib/catalogo-formato";
 
@@ -159,7 +163,7 @@ type Ficha = Producto & { marca: string | null; marca_logo: string | null; siste
 export async function productoPorSku(sku: string): Promise<Ficha | null> {
   if (!/^[A-Za-z0-9-]{1,60}$/.test(sku)) return null;
   const [p] = await sql<Ficha[]>`
-    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.marca, p.sistema, p.imagen_url, pr.precio, p.familia, p.materiales, p.descripcion,
+    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.marca, p.sistema, p.imagen_url, p.tasa_iva::float tasa_iva, pr.precio, p.familia, p.materiales, p.descripcion,
            (select m.logo_url from marcas m where lower(m.nombre) = lower(p.marca)) marca_logo,
            coalesce((select sum(cantidad) from existencias e where e.producto_id = p.id), 0) existencia_prov
     from productos p
@@ -175,7 +179,7 @@ export async function productoPorSku(sku: string): Promise<Ficha | null> {
 export async function gruposDe(claves: string[]): Promise<GrupoProductos[]> {
   if (claves.length === 0) return [];
   const filas = await sql<(Producto & { clave: string })[]>`
-    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, pr.precio,
+    select p.id, p.sku, p.nombre, p.categoria_id, p.atributos, p.unidad, p.imagen_url, p.tasa_iva::float tasa_iva, pr.precio,
            nullif(split_part(p.descripcion, E'\n', 1), '') resumen, coalesce(p.familia, p.id::text) clave
     from productos p
     left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')

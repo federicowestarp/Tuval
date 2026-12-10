@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { clientePorCodigoPrecio, listaDeCuenta, nuevoCodigoRecomendado } from "@/lib/clientes";
 import { preciosConVolumen } from "@/lib/precios";
-import { IVA, productosPorId } from "@/lib/catalogo";
+import { productosPorId } from "@/lib/catalogo";
+import { ivaDe } from "@/lib/totales";
 import { calcularPromesa } from "@/lib/corte";
 import { obtenerOCrearCuenta, tokenAleatorio } from "@/lib/sesion";
 import type { Direccion } from "@/lib/direcciones";
@@ -93,7 +94,7 @@ export async function crearPedido(_prev: EstadoFormulario, fd: FormData): Promis
     for (const l of partidas) productos.get(l.id)!.precio = precios.get(l.id) ?? productos.get(l.id)!.precio;
   }
   const subtotal = Math.round(partidas.reduce((s, l) => s + (productos.get(l.id)!.precio ?? 0) * l.cantidad, 0) * 100) / 100;
-  const iva = Math.round(subtotal * IVA * 100) / 100;
+  const iva = ivaDe(partidas.map((l) => ({ importe: (productos.get(l.id)!.precio ?? 0) * l.cantidad, tasa_iva: productos.get(l.id)!.tasa_iva })));
   const promesa = dir ? calcularPromesa(dir.zona) : null;
 
   const pedidoId = await sql.begin(async (tx) => {

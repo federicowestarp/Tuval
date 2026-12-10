@@ -16,7 +16,7 @@ export async function cargarCarritoTienda(codigo: string): Promise<{ error?: str
   if (carrito.cobrado_en) return { error: `El carrito ${c} ya se cobró.` };
   const s = await sucursal();
   const productos = await sql<ProductoMostrador[]>`
-    select p.id, p.sku, p.nombre, p.unidad, pr.precio::float precio, coalesce(e.cantidad, 0)::float existencia, p.codigo_barras,
+    select p.id, p.sku, p.nombre, p.unidad, pr.precio::float precio, coalesce(e.cantidad, 0)::float existencia, p.codigo_barras, p.tasa_iva::float tasa_iva,
            coalesce(p.costo_promedio, (select min(costo) from productos_proveedor where producto_id = p.id))::float costo
     from productos p
     left join precios pr on pr.producto_id = p.id and pr.lista_id = (select id from listas_precio where nombre = 'Público')
