@@ -4,7 +4,7 @@ import { skusPublicos } from "@/lib/catalogo";
 import { CATEGORIAS } from "@/lib/categorias";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const fijas = ["", "/tienda", "/lista", "/obras"].map((r) => ({ url: `${URL_SITIO}${r}`, changeFrequency: "weekly" as const, priority: r === "" ? 1 : 0.8 }));
+  const fijas = ["", "/tienda", "/instalar", "/lista", "/obras"].map((r) => ({ url: `${URL_SITIO}${r}`, changeFrequency: "weekly" as const, priority: r === "" ? 1 : 0.8 }));
   const cats = CATEGORIAS.map((c) => ({ url: `${URL_SITIO}/tienda?cat=${c.id}`, changeFrequency: "weekly" as const, priority: 0.6 }));
   let productos: MetadataRoute.Sitemap = [];
   try {

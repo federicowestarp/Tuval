@@ -80,7 +80,10 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/c
               {web.publicados.toLocaleString("es-MX")} de {web.total.toLocaleString("es-MX")} artículos se ven en tuval.mx · {web.apagadas} secciones apagadas.
             </p>
           </div>
-          <Link href="/interno/catalogo/web" className="rounded-full bg-azul px-5 py-2 font-semibold text-white">Elegir qué se publica</Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/interno/catalogo/kits" className="rounded-full bg-niebla px-5 py-2 font-semibold text-azul">Kits de instalación</Link>
+            <Link href="/interno/catalogo/web" className="rounded-full bg-azul px-5 py-2 font-semibold text-white">Elegir qué se publica</Link>
+          </div>
         </div>
       </section>
       <section className="space-y-3 rounded-[20px] bg-white p-5">

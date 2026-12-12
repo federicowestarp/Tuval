@@ -7,6 +7,7 @@ import { BarraFlotante } from "./BarraFlotante";
 
 const EN_LINEA = [
   { href: "/tienda", texto: "Tienda" },
+  { href: "/instalar", texto: "¿Qué vas a instalar?" },
   { href: "/lista", texto: "Pedir con lista" },
   { href: "/obras", texto: "Para obras" },
 ];
@@ -19,6 +20,7 @@ export function BarraSuperior({ whatsapp, debajo }: { whatsapp?: string | null; 
       enLinea={EN_LINEA}
       enlaces={[
         { href: "/tienda", texto: "Tienda" },
+        { href: "/instalar", texto: "¿Qué vas a instalar?" },
         { href: "/lista", texto: "Pedir con lista o foto" },
         { href: "/obras", texto: "Para obras y constructoras" },
         { href: "/carrito", texto: "Carrito", nota: piezas ? `${piezas} pza${piezas === 1 ? "" : "s"}` : undefined },
