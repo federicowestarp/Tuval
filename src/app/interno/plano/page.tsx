@@ -7,7 +7,9 @@ import { ubicacionesDe } from "@/lib/plano";
 import { Plano } from "@/components/Plano";
 import { Esqueleto } from "@/components/interno/Esqueleto";
 import { NavegacionInterna } from "../Navegacion";
-import { asignarUbicacion, borrarUbicacion, crearUbicaciones } from "./acciones";
+import { asignarUbicacion, borrarUbicacion, crearUbicaciones, guardarUbicacion, ordenarEnS } from "./acciones";
+
+const ZONAS = [{ v: "bodega", t: "Bodega" }, { v: "anden_tubo", t: "Andén de tubo" }, { v: "autoservicio", t: "Autoservicio" }];
 
 /** Plano de la tienda: alta de pasillos/anaqueles/niveles y qué producto vive en cada lugar. */
 export default function PlanoTienda(props: PageProps<"/interno/plano">) {
@@ -33,8 +35,9 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/p
     sql<{ ubicacion_id: string; productos: string[] }[]>`
       select e.ubicacion_id, array_agg(p.nombre order by p.nombre) productos from existencias e join productos p on p.id = e.producto_id
       where e.almacen_id = ${s.id} and e.ubicacion_id is not null group by e.ubicacion_id`,
-    sql<{ id: string; sku: string; nombre: string; ubicacion_id: string | null; cantidad: number }[]>`
-      select p.id, p.sku, p.nombre, e.ubicacion_id, coalesce(e.cantidad, 0)::float cantidad
+    sql<{ id: string; sku: string; nombre: string; ubicacion_id: string | null; cantidad: number; reserva_id: string | null; peso_clase: string | null }[]>`
+      select p.id, p.sku, p.nombre, e.ubicacion_id, coalesce(e.cantidad, 0)::float cantidad, p.peso_clase,
+             (select r.ubicacion_id from ubicaciones_reserva r join ubicaciones u on u.id = r.ubicacion_id where r.producto_id = p.id and u.almacen_id = ${s.id} limit 1) reserva_id
       from productos p left join existencias e on e.producto_id = p.id and e.almacen_id = ${s.id}
       where p.activo and (${q} <> '' and (p.nombre ilike ${"%" + q + "%"} or p.sku ilike ${"%" + q + "%"})
                           or ${q} = '' and e.cantidad > 0 and e.ubicacion_id is null)
@@ -50,13 +53,14 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/p
       <Plano ubicaciones={ubicaciones} />
 
       {supervisa && (
-        <form action={crearUbicaciones} className="grid gap-2 rounded-[20px] bg-white p-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
-          <p className="font-semibold sm:col-span-4">Agregar pasillo</p>
+        <form action={crearUbicaciones} className="grid gap-2 rounded-[20px] bg-white p-4 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
+          <p className="font-semibold sm:col-span-5">Agregar pasillo</p>
           <input name="pasillo" required placeholder="Pasillo (ej. 1)" className="h-11 rounded-full border border-linea px-4" />
           <input name="anaqueles" required placeholder="Anaqueles (ej. A-D)" className="h-11 rounded-full border border-linea px-4" />
           <input name="niveles" type="number" min={1} max={12} defaultValue={4} aria-label="Niveles por anaquel" className="h-11 rounded-full border border-linea px-4" />
+          <select name="zona" aria-label="Zona" defaultValue="bodega" className="h-11 rounded-full border border-linea bg-white px-4">{ZONAS.map((z) => <option key={z.v} value={z.v}>{z.t}</option>)}</select>
           <button className="h-11 rounded-full bg-azul px-5 font-semibold text-white">Agregar</button>
-          <p className="text-[13px] text-secundario sm:col-span-4">Crea un código por nivel: P1-A-1 … P1-D-4. El nivel se cuenta desde abajo.</p>
+          <p className="text-[13px] text-secundario sm:col-span-5">Crea un código por nivel: P1-A-1 … P1-D-4. El nivel se cuenta desde abajo.</p>
         </form>
       )}
 
@@ -77,6 +81,13 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/p
                     <option value="">Sin ubicación</option>
                     {ubicaciones.map((u) => <option key={u.id} value={u.id}>{u.codigo}</option>)}
                   </select>
+                  <select name="reserva_id" defaultValue={p.reserva_id ?? ""} aria-label={`Reserva de ${p.nombre}`} className="h-9 rounded-full border border-linea bg-white px-3">
+                    <option value="">Sin reserva</option>
+                    {ubicaciones.map((u) => <option key={u.id} value={u.id}>Reserva {u.codigo}</option>)}
+                  </select>
+                  <select name="peso_clase" defaultValue={p.peso_clase ?? ""} aria-label={`Peso de ${p.nombre}`} className="h-9 rounded-full border border-linea bg-white px-3">
+                    <option value="">Peso automático</option><option value="pesado">Pesado</option><option value="normal">Normal</option><option value="tubo">Tubo</option>
+                  </select>
                   <button className="rounded-full bg-azul px-3 py-1.5 font-semibold text-white">Guardar</button>
                 </form>
               </li>
@@ -86,15 +97,28 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/p
       </section>
 
       {ubicaciones.length > 0 && (
-        <section className="rounded-[20px] bg-white p-4">
-          <h2 className="mb-2 font-semibold">Ubicaciones</h2>
-          <ul className="grid gap-1 text-[13px] sm:grid-cols-2">
+        <section className="space-y-2 rounded-[20px] bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Ubicaciones y orden de recorrido</h2>
+            {supervisa && <form action={ordenarEnS}><button className="min-h-11 rounded-full border border-azul px-4 text-[14px] font-semibold text-azul">Numerar recorrido en «S»</button></form>}
+          </div>
+          <p className="text-[13px] text-secundario">La secuencia es el orden en que se camina (1 = junto al despacho). La ruta de surtido va autoservicio → bodega (pesado primero) → andén de tubo, y dentro de cada zona por secuencia.</p>
+          <ul className="divide-y divide-linea text-[13px]">
             {ubicaciones.map((u) => {
               const prods = porUbicacion.find((x) => x.ubicacion_id === u.id)?.productos ?? [];
               return (
-                <li key={u.id} className="flex items-center justify-between gap-2 rounded-lg bg-niebla px-2 py-1">
-                  <span className="min-w-0 truncate"><span className="font-mono font-semibold">{u.codigo}</span> {prods.length ? `· ${prods.join(", ")}` : <span className="text-secundario">· vacío</span>}</span>
-                  {supervisa && prods.length === 0 && <form action={borrarUbicacion}><input type="hidden" name="id" value={u.id} /><button className="text-secundario" aria-label={`Borrar ${u.codigo}`}>✕</button></form>}
+                <li key={u.id} className={`flex flex-wrap items-center justify-between gap-2 py-2 ${u.activo ? "" : "text-secundario"}`}>
+                  <span className="min-w-0 flex-1 truncate"><span className="font-mono font-semibold">{u.codigo}</span>{!u.activo && " (inactiva)"} {prods.length ? `· ${prods.join(", ")}` : <span className="text-secundario">· vacío</span>}</span>
+                  {supervisa ? (
+                    <form action={guardarUbicacion} className="flex flex-wrap items-center gap-1">
+                      <input type="hidden" name="id" value={u.id} />
+                      <select name="zona" defaultValue={u.zona} aria-label={`Zona de ${u.codigo}`} className="h-9 rounded-full border border-linea bg-white px-2">{ZONAS.map((z) => <option key={z.v} value={z.v}>{z.t}</option>)}</select>
+                      <input name="secuencia" defaultValue={u.secuencia ?? ""} inputMode="numeric" placeholder="Sec." aria-label={`Secuencia de ${u.codigo}`} className="h-9 w-16 rounded-full border border-linea px-2 text-center" />
+                      <label className="flex items-center gap-1 px-1"><input type="checkbox" name="activo" defaultChecked={u.activo} /> activa</label>
+                      <button className="rounded-full bg-azul px-3 py-1.5 font-semibold text-white">Guardar</button>
+                      {prods.length === 0 && <button formAction={borrarUbicacion} className="px-2 text-secundario" aria-label={`Borrar ${u.codigo}`}>✕</button>}
+                    </form>
+                  ) : <span className="text-secundario">{ZONAS.find((z) => z.v === u.zona)?.t} · sec. {u.secuencia ?? "—"}</span>}
                 </li>
               );
             })}

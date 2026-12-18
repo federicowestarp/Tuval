@@ -1,13 +1,14 @@
 import { sql } from "./db";
 import { sucursal } from "./inventario";
+import type { Zona } from "./surtido-ruta";
 
-export type Ubicacion = { id: string; codigo: string; pasillo: string | null; anaquel: string | null; nivel: string | null };
+export type Ubicacion = { id: string; codigo: string; pasillo: string | null; anaquel: string | null; nivel: string | null; zona: Zona; secuencia: number | null; activo: boolean };
 
 /** Ubicaciones del almacén (por defecto la sucursal), ordenadas como se recorren. */
 export async function ubicacionesDe(almacenId?: string): Promise<Ubicacion[]> {
   const id = almacenId ?? (await sucursal()).id;
   return sql<Ubicacion[]>`
-    select id, codigo, pasillo, anaquel, nivel from ubicaciones where almacen_id = ${id}
+    select id, codigo, pasillo, anaquel, nivel, zona, orden secuencia, activo from ubicaciones where almacen_id = ${id}
     order by orden nulls last, ${ordenNatural("pasillo")}, ${ordenNatural("anaquel")}, ${ordenNatural("nivel")}`;
 }
 
