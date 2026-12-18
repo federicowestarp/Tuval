@@ -59,7 +59,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/interno/r
       select r.id, u.nombre chofer, v.nombre vehiculo, a.nombre origen, r.salida_planeada salida, r.km_estimados::float km, r.minutos_estimados minutos, to_jsonb(r)->>'tiempos_fuente' fuente
       from rutas r join usuarios_internos u on u.id = r.chofer_id left join vehiculos v on v.id = r.vehiculo_id left join almacenes a on a.id = r.origen_almacen_id
       where r.fecha = ${fecha} and exists (select 1 from entregas e where e.ruta_id = r.id) order by u.nombre`,
-    sql<{ clave: string; valor: number; descripcion: string; supuesto: boolean }[]>`select clave, valor::float valor, descripcion, supuesto from parametros_operacion order by clave`,
+    sql<{ clave: string; valor: number; descripcion: string; supuesto: boolean }[]>`select clave, valor::float valor, descripcion, supuesto from parametros_operacion where clave not like 'surtido\\_%' order by clave`,
   ]);
   const paradas = rutas.length ? await sql<{ ruta_id: string; entrega: string; orden: number | null; folio: string; estado: string; direccion: string | null; eta: Date | null; limite: Date | null; km: number | null; con_pin: boolean; pedido: string }[]>`
     select e.ruta_id, e.id entrega, e.orden_en_ruta orden, p.folio, p.estado, p.direccion_entrega direccion, e.eta, e.hora_limite limite, e.km_tramo::float km, (p.lat is not null) con_pin, p.id pedido

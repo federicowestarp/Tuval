@@ -1,6 +1,7 @@
 import { Esqueleto } from "@/components/interno/Esqueleto";
 import { AvisoRecorridoServidor } from "../recorrido/estado";
 import { AvisoFaltantes } from "@/components/interno/AvisoFaltantes";
+import { AvisoSurtido } from "@/components/interno/AvisoSurtido";
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -21,6 +22,7 @@ export default function Mostrador() {
       <NavegacionInterna actual="mostrador" />
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-6">
         <Suspense fallback={null}><AvisoRecorridoServidor /></Suspense>
+        <Suspense fallback={null}><AvisoSurtido /></Suspense>
         <Suspense fallback={null}><AvisoFaltantes /></Suspense>
         <Suspense fallback={null}><AvisoEtiquetas /></Suspense>
         <Suspense fallback={<Esqueleto />}><Contenido /></Suspense>
